@@ -11,3 +11,34 @@ zh:
       achievement_subtitle: "在 %{game} 中取得了成就"
       default_player: "Steam 玩家"
       default_game: "一款 Steam 游戏"
+  bot:
+    help:
+      header: "📋 可用命令"
+      description: "查看可用命令列表"
+      mention_prefix: "@机器人"
+      reply_prefix: "[回复消息]"
+      aliases: "（别名：%{list}）"
+    errors:
+      reply_required: "请回复一条消息"
+      no_args_expected: "不需要额外参数"
+      command_failed: "命令执行失败，请稍后重试"
+    transaction:
+      nothing_to_commit: "当前没有待提交的内容"
+      nothing_to_cancel: "当前没有待取消的内容"
+      cancelled:
+        one: "已取消，丢弃了 %{count} 条暂存内容"
+        other: "已取消，丢弃了 %{count} 条暂存内容"
+    steam_status:
+      usage: "/steam:status @用户"
+      description: "查询群友当前的 Steam 状态"
+      mention_required: "请 @ 一个用户"
+      not_bound: "未绑定 Steam 账号，请联系管理员绑定"
+      api_error: "Steam API 查询失败，请稍后重试"
+      state_line: "💻 %{player} 状态：%{state}"
+      states:
+        offline: "⚫ 离线"
+        online: "🟢 在线"
+        busy: "🔴 忙碌"
+        away: "🟡 离开"
+        snooze: "💤 休眠"
+        unknown: "❓ 未知"

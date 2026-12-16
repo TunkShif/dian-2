@@ -33,9 +33,13 @@ end
 
 module Media
   class Error < Exception; end
+
   class InvalidOptionsError < Error; end
+
   class InvalidSvgError < Error; end
+
   class ImageTooLargeError < Error; end
+
   class RenderError < Error; end
 
   struct RenderedImage
@@ -69,10 +73,10 @@ module Media
   class ResvgRenderer
     include SvgRenderer
 
-    DEFAULT_MAX_SVG_BYTES =    250_000
+    DEFAULT_MAX_SVG_BYTES =        250_000
     DEFAULT_MAX_PIXELS    = 16_000_000_u32
-    DEFAULT_MAX_SCALE     = 4.0
-    DEFAULT_MAX_FONTS     = 8
+    DEFAULT_MAX_SCALE     =            4.0
+    DEFAULT_MAX_FONTS     =              8
     FONT_EXTENSIONS       = {".ttf", ".ttc", ".otf"}
     REMOTE_HREF_REGEX     = /(?:xlink:)?href\s*=\s*["']https?:\/\//i
 

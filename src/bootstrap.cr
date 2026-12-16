@@ -6,6 +6,7 @@ module Dian
     @@achievement_channel = Channel(SteamWatcher::AchievementUnlocked).new(32)
     @@status_poller : SteamWatcher::StatusPoller? = nil
     @@achievement_poller : SteamWatcher::AchievementPoller? = nil
+    @@event_stream : NapCat::EventStream? = nil
 
     def self.start(
       steam : Steam::Client = Dian.steam_client,
@@ -52,16 +53,50 @@ module Dian
       else
         Log.warn { "STEAM_API_KEY is empty; steam watchers not started" }
       end
+
+      start_bot(steam, napcat, renderer, image_fetcher)
     end
 
     def self.stop : Nil
       Log.info { "stopping background workers" }
+      @@event_stream.try(&.stop)
       @@status_poller.try(&.stop)
       @@achievement_poller.try(&.stop)
       @@status_channel.close
       @@achievement_channel.close
+      @@event_stream = nil
       @@status_poller = nil
       @@achievement_poller = nil
+    end
+
+    private def self.start_bot(
+      steam : Steam::Client,
+      napcat : NapCat::Client,
+      renderer : Media::SvgRenderer,
+      image_fetcher : Media::ImageFetcher,
+    ) : Nil
+      ws_url = Marten.settings.dian.napcat_ws_url
+      if ws_url.empty?
+        Log.warn { "NAPCAT_WS_URL is empty; bot command dispatcher not started" }
+        return
+      end
+
+      router = Bot::Router.new([
+        Bot::Commands::Help.new,
+        Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
+      ] of Bot::Command)
+
+      dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+      stream = NapCat::EventStream.new(ws_url, token: Marten.settings.dian.napcat_token).start
+      @@event_stream = stream
+
+      spawn(name: "bot-event-consumer") do
+        dispatcher.run(stream.events)
+      end
+
+      Log.info do
+        "bot command dispatcher started (commands=#{router.commands.map(&.name).join(",")})"
+      end
     end
   end
 end

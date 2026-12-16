@@ -11,3 +11,34 @@ en:
       achievement_subtitle: "unlocked an achievement in %{game}"
       default_player: "Steam player"
       default_game: "a Steam game"
+  bot:
+    help:
+      header: "📋 Available commands"
+      description: "Show available commands"
+      mention_prefix: "@bot"
+      reply_prefix: "[reply]"
+      aliases: " (aliases: %{list})"
+    errors:
+      reply_required: "a replied message is required"
+      no_args_expected: "no arguments expected"
+      command_failed: "command failed, please try again later"
+    transaction:
+      nothing_to_commit: "nothing to commit"
+      nothing_to_cancel: "nothing to cancel"
+      cancelled:
+        one: "cancelled, discarded %{count} staged item"
+        other: "cancelled, discarded %{count} staged items"
+    steam_status:
+      usage: "/steam:status @user"
+      description: "Check a player's current Steam status"
+      mention_required: "please @-mention a user"
+      not_bound: "Steam account not bound, please contact an admin"
+      api_error: "Steam API query failed, please try again later"
+      state_line: "💻 %{player} status: %{state}"
+      states:
+        offline: "⚫ Offline"
+        online: "🟢 Online"
+        busy: "🔴 Busy"
+        away: "🟡 Away"
+        snooze: "💤 Snooze"
+        unknown: "❓ Unknown"
