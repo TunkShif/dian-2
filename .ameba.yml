@@ -1,6 +1,8 @@
+Globs:
+  - src/**/*.cr
+
 Excluded:
   - src/migrations/**
-  - src/templates/**
 
 Metrics/CyclomaticComplexity:
   MaxComplexity: 16

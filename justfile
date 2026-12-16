@@ -41,7 +41,7 @@ fmt-check:
 
 # Run Ameba linter
 lint:
-  ameba ./src/
+  ameba
 
 # Clean build outputs
 clean:

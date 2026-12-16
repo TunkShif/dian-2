@@ -142,10 +142,10 @@ zh:
       unbound: "✅ 已解绑 %{player}（Steam: %{steam_id} / QQ: %{qq_id}）"
     steam_list:
       header:
-        one: "🎮 已绑定 Steam 玩家（共 %{count} 人）"
-        other: "🎮 已绑定 Steam 玩家（共 %{count} 人）"
-      description: "查看当前已绑定的 Steam 玩家列表"
-      empty: "当前还没有已绑定的 Steam 玩家"
+        one: "🎮 本群已绑定 Steam 玩家（共 %{count} 人）"
+        other: "🎮 本群已绑定 Steam 玩家（共 %{count} 人）"
+      description: "查看本群已绑定的 Steam 玩家列表"
+      empty: "本群还没有已绑定的 Steam 玩家"
     notify:
       usage: "/notify [status|achievements|daily|bot|all] [on|off]"
       description: "查看或开关本群的通知推送"

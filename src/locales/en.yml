@@ -142,10 +142,10 @@ en:
       unbound: "✅ Unbound %{player} (Steam: %{steam_id} / QQ: %{qq_id})"
     steam_list:
       header:
-        one: "🎮 Bound Steam players (%{count})"
-        other: "🎮 Bound Steam players (%{count})"
-      description: "List all bound Steam players"
-      empty: "no Steam players are bound yet"
+        one: "🎮 Bound Steam players in this group (%{count})"
+        other: "🎮 Bound Steam players in this group (%{count})"
+      description: "List bound Steam players in this group"
+      empty: "no Steam players are bound in this group yet"
     notify:
       usage: "/notify [status|achievements|daily|bot|all] [on|off]"
       description: "View or toggle notifications for this group"

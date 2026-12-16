@@ -146,13 +146,18 @@ describe "Bot management commands, RBAC, confirmation, and /help" do
         bound.steam_id.should eq("76561198000000010")
         bound.display_name.should eq("Gaben")
 
-        # /steam:list shows the bound player
+        # /steam:list shows only bound players who belong to the current group
+        SteamPlayer.create!(steam_id: "76561198000000099", qq_id: "99999", display_name: "Outsider")
+        napcat.add_member(NapCat::GroupMember.new(group_id: 300_i64, user_id: 20002_i64, nickname: "GabeQQ"))
+
         dispatcher.dispatch(mgmt_event(
           [NapCat::Segment::Text.new("/steam:list")] of NapCat::Segment,
           user_id: 10001_i64,
           role: NapCat::Role::Member,
         )).should be_true
-        last_reply_text(napcat).should contain("Gaben")
+        list_text = last_reply_text(napcat)
+        list_text.should contain("GabeQQ — Gaben")
+        list_text.should_not contain("Outsider")
 
         # Stage unbind and cancel via /n
         dispatcher.dispatch(mgmt_event(
