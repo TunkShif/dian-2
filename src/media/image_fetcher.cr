@@ -42,7 +42,7 @@ module Media
         http.close
       end
 
-      unless response.success? && !response.body.empty?
+      if !response.success? || response.body.empty?
         Log.warn { "failed to fetch banner image (url=#{trimmed}, status=#{response.status_code}); using transparent fallback" }
         return TRANSPARENT_DATA_URI
       end

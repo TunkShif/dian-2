@@ -1,0 +1,15 @@
+Excluded:
+  - src/migrations/**
+  - src/templates/**
+
+Metrics/CyclomaticComplexity:
+  MaxComplexity: 16
+
+Style/RedundantNilInControlExpression:
+  Enabled: false
+
+Naming/BlockParameterName:
+  Enabled: false
+
+Lint/ElseNil:
+  Enabled: false

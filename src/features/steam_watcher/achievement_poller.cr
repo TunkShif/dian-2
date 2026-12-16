@@ -59,7 +59,8 @@ module SteamWatcher
       active_sessions = {} of {String, String} => Steam::PlayerSummary
       summaries.each do |summary|
         next unless summary.playing?
-        active_sessions[{summary.steam_id, summary.playing_game_id.not_nil!}] = summary
+        next unless app_id = summary.playing_game_id
+        active_sessions[{summary.steam_id, app_id}] = summary
       end
 
       snapshots_by_key = {} of {String, String} => AchievementSnapshot
@@ -74,7 +75,7 @@ module SteamWatcher
         next unless binding
 
         previous = snapshots_by_key[key]?
-        if event = poll_active_session(previous, binding, summary, now)
+        if event = poll_active_session(previous, binding, summary, key[1], now)
           events << event
         end
       end
@@ -116,9 +117,9 @@ module SteamWatcher
       previous : AchievementSnapshot?,
       binding : SteamPlayer,
       summary : Steam::PlayerSummary,
+      app_id : String,
       now : Time,
     ) : AchievementUnlocked?
-      app_id = summary.playing_game_id.not_nil!
 
       if previous && skip_state?(previous.completion_state!)
         previous.game_name = summary.playing_game_name
@@ -167,7 +168,7 @@ module SteamWatcher
 
       event
     rescue Steam::NoStatsError
-      mark_no_stats(previous, binding, summary, now)
+      mark_no_stats(previous, binding, summary, app_id, now)
       nil
     rescue ex
       Log.warn(exception: ex) do
@@ -254,6 +255,7 @@ module SteamWatcher
       previous : AchievementSnapshot?,
       binding : SteamPlayer,
       summary : Steam::PlayerSummary,
+      app_id : String,
       now : Time,
     ) : Nil
       if previous
@@ -265,7 +267,7 @@ module SteamWatcher
         AchievementSnapshot.create!(
           steam_id: summary.steam_id,
           qq_id: binding.qq_id!,
-          app_id: summary.playing_game_id.not_nil!,
+          app_id: app_id,
           game_name: summary.playing_game_name,
           unlocked_achievements: AchievementSnapshot::UnlockedMap.new,
           completion_state: AchievementSnapshot::CompletionState::NoStats,

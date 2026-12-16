@@ -103,16 +103,14 @@ module SteamWatcher
                 end
 
       targets.map do |ach|
-        begin
-          svg = AchievementCard.from_event(event, ach, @image_fetcher).to_s
-          renderer.render(svg)
-        rescue ex
-          Log.warn(exception: ex) do
-            "steam achievement banner render failed; falling back to text (" \
-            "steam_id=#{event.steam_id}, achievement=#{ach.api_name}, error=#{ex.class}: #{ex.message})"
-          end
-          nil
+        svg = AchievementCard.from_event(event, ach, @image_fetcher).to_s
+        renderer.render(svg)
+      rescue ex
+        Log.warn(exception: ex) do
+          "steam achievement banner render failed; falling back to text (" \
+          "steam_id=#{event.steam_id}, achievement=#{ach.api_name}, error=#{ex.class}: #{ex.message})"
         end
+        nil
       end
     end
   end

@@ -131,8 +131,8 @@ module Bot
         CommitCommand(Scope, Entry).new(self),
       ] of Command
 
-      if cancel_command_name
-        list << CancelCommand(Scope, Entry).new(self)
+      if cancel_name = cancel_command_name
+        list << CancelCommand(Scope, Entry).new(self, cancel_name)
       end
 
       list
@@ -164,7 +164,7 @@ module Bot
       target_scope = scope(ctx)
       entries = @store.take(target_scope)
 
-      unless entries && !entries.empty?
+      if entries.nil? || entries.empty?
         ctx.reply(I18n.t("bot.transaction.nothing_to_commit"))
         return
       end
@@ -177,7 +177,7 @@ module Bot
       target_scope = scope(ctx)
       entries = @store.take(target_scope)
 
-      unless entries && !entries.empty?
+      if entries.nil? || entries.empty?
         ctx.reply(I18n.t("bot.transaction.nothing_to_cancel"))
         return
       end
@@ -272,11 +272,9 @@ module Bot
     end
 
     private class CancelCommand(S, E) < Command
-      def initialize(@tx : TransactionalCommand(S, E))
-      end
+      getter name : String
 
-      def name : String
-        @tx.cancel_command_name.not_nil!
+      def initialize(@tx : TransactionalCommand(S, E), @name : String)
       end
 
       def category : String

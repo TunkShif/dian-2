@@ -6,89 +6,89 @@ module Bot
   abstract class Command
     macro command(name, aliases = nil)
       def name : String
-        {{name}}
+        {{ name }}
       end
 
       {% if aliases %}
         def aliases : Array(String)
-          {{aliases}} of String
+          {{ aliases }} of String
         end
       {% end %}
     end
 
     macro category(name)
       def category : String
-        {{name}}
+        {{ name }}
       end
     end
 
     macro require_role(role)
       def required_role : Bot::Role
         {% if role.is_a?(SymbolLiteral) %}
-          Bot::Role.parse({{role.id.stringify}})
+          Bot::Role.parse({{ role.id.stringify }})
         {% else %}
-          {{role}}
+          {{ role }}
         {% end %}
       end
     end
 
     macro usage(text)
       def usage : String
-        {{text}}
+        {{ text }}
       end
     end
 
     macro usage_key(key)
       def usage : String
-        I18n.t({{key}})
+        I18n.t({{ key }})
       end
     end
 
     macro description_key(key)
       def description : String?
-        I18n.t({{key}})
+        I18n.t({{ key }})
       end
     end
 
     macro details_key(key)
       def details : String?
-        I18n.t({{key}})
+        I18n.t({{ key }})
       end
     end
 
     macro examples_key(key)
       def examples : Array(String)
-        I18n.t({{key}}).lines.map(&.strip).reject(&.empty?)
+        I18n.t({{ key }}).lines.map(&.strip).reject(&.empty?)
       end
     end
 
     macro mention_required(flag = true)
       def mention_required? : Bool
-        {{flag}}
+        {{ flag }}
       end
     end
 
     macro reply_required(flag = true)
       def reply_required? : Bool
-        {{flag}}
+        {{ flag }}
       end
     end
 
     macro confirmable(flag = true)
       def confirmable? : Bool
-        {{flag}}
+        {{ flag }}
       end
     end
 
     macro hidden_in_help(flag = true)
       def hidden_in_help? : Bool
-        {{flag}}
+        {{ flag }}
       end
     end
 
     macro throttle(window, reply = nil)
       def throttle_policy : Bot::Throttle::Policy?
-        Bot::Throttle::Policy.new({{window}}, {{reply}})
+        Bot::Throttle::Policy.new({{ window }}, {{ reply }})
       end
     end
 

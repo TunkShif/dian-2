@@ -70,14 +70,14 @@ module SteamWatcher
           end
         end
 
-        if binding && playing_changed?(previous, current)
+        if binding && (current_game_id = current.playing_game_id) && playing_changed?(previous, current)
           event = StatusChanged.new(
             steam_id: current.steam_id,
             qq_id: binding.qq_id!,
             player_name: current.name,
             previous_game_id: previous.try(&.playing_game_id),
             previous_game_name: previous.try(&.playing_game_name),
-            current_game_id: current.playing_game_id.not_nil!,
+            current_game_id: current_game_id,
             current_game_name: current.playing_game_name,
             avatar_url: current.avatar_url,
             persona_state: current.state || Steam::PersonaState::Online,

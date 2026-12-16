@@ -29,6 +29,20 @@ build: build-native
 docker-build tag="dian-reloaded:latest":
   docker build -t {{tag}} .
 
+# Format Crystal sources (excluding generated migrations)
+fmt:
+  find src spec config -name '*.cr' -not -path 'src/migrations/*' -exec crystal tool format {} +
+  crystal tool format manage.cr
+
+# Check Crystal source formatting (excluding generated migrations)
+fmt-check:
+  find src spec config -name '*.cr' -not -path 'src/migrations/*' -exec crystal tool format --check {} +
+  crystal tool format --check manage.cr
+
+# Run Ameba linter
+lint:
+  ameba ./src/
+
 # Clean build outputs
 clean:
   rm -rf bin/ native/dian_media/target/

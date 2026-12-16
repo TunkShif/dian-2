@@ -80,7 +80,7 @@ module Bot
       return unless @stopped.compare_and_set(false, true).last
 
       @mutex.synchronize do
-        @transactions.each_value { |tx| tx.cancel.close }
+        @transactions.each_value(&.cancel.close)
         @transactions.clear
       end
     end

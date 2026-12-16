@@ -1,8 +1,6 @@
 require "./role"
 
 module Bot
-  Log = ::Log.for("dian.bot")
-
   struct Request
     getter group_id : String
     getter sender_id : String
