@@ -29,7 +29,7 @@ module Steam
       end
       schema
     rescue ex : Error
-      Log.warn(exception: ex) { "failed to fetch game schema (app_id=#{app_id}, locale=#{locale})" }
+      Log.warn(exception: ex) { "failed to fetch game schema (app_id=#{app_id}, locale=#{locale}, error=#{ex.class}: #{ex.message})" }
       nil
     end
 

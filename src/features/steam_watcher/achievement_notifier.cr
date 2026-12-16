@@ -11,9 +11,18 @@ module SteamWatcher
     def notify(event : AchievementUnlocked) : Int32
       return 0 if event.achievements.empty?
 
+      target_ids = GroupSetting.steam_achievements_target_ids
+      if target_ids.empty?
+        Log.info do
+          "steam achievement notification skipped: no enabled groups (" \
+          "qq_id=#{event.qq_id}, game=#{event.game_label}, count=#{event.achievements.size})"
+        end
+        return 0
+      end
+
       sent_count = 0
 
-      GroupSetting.steam_achievements_target_ids.each do |group_id|
+      target_ids.each do |group_id|
         sent_count += send_group_notification(group_id, event)
       end
 
@@ -22,7 +31,12 @@ module SteamWatcher
 
     private def send_group_notification(group_id : String, event : AchievementUnlocked) : Int32
       member = @napcat.group_member_info(group_id, event.qq_id, no_cache: true)
-      return 0 unless member
+      unless member
+        Log.debug do
+          "steam achievement notification skipped: member not in group (group_id=#{group_id}, qq_id=#{event.qq_id})"
+        end
+        return 0
+      end
 
       payloads = render_messages(member.display_name, event)
       sent = 0
@@ -32,10 +46,19 @@ module SteamWatcher
         sent += 1
       end
 
+      Log.info do
+        "sent steam achievement notification (" \
+        "group_id=#{group_id}, " \
+        "qq_id=#{event.qq_id}, " \
+        "game=#{event.game_label}, " \
+        "achievements=#{event.achievements.size}, " \
+        "messages=#{sent})"
+      end
+
       sent
     rescue ex
       Log.warn(exception: ex) do
-        "steam achievement notification failed (group_id=#{group_id}, qq_id=#{event.qq_id})"
+        "steam achievement notification failed (group_id=#{group_id}, qq_id=#{event.qq_id}, error=#{ex.class}: #{ex.message})"
       end
       0
     end

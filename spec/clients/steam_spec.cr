@@ -96,16 +96,19 @@ describe Steam::HTTPClient do
       end
     end
 
-    it "raises NoStatsError when the game has no stats" do
-      handler = ->(ctx : HTTP::Server::Context) {
-        ctx.response.content_type = "application/json"
-        ctx.response.print SpecFixtures.read("steam/player_achievements_no_stats.json")
-      }
+    it "raises NoStatsError when the game has no stats (HTTP 200 or 400)" do
+      [HTTP::Status::OK, HTTP::Status::BAD_REQUEST].each do |status|
+        handler = ->(ctx : HTTP::Server::Context) {
+          ctx.response.status = status
+          ctx.response.content_type = "application/json"
+          ctx.response.print SpecFixtures.read("steam/player_achievements_no_stats.json")
+        }
 
-      TestServer.with_http(handler) do |base_url|
-        client = Steam::HTTPClient.new("secret-key", endpoint: base_url)
-        expect_raises(Steam::NoStatsError) do
-          client.player_achievements("76561198000000000", "730", :zh)
+        TestServer.with_http(handler) do |base_url|
+          client = Steam::HTTPClient.new("secret-key", endpoint: base_url)
+          expect_raises(Steam::NoStatsError) do
+            client.player_achievements("76561198000000000", "730", :zh)
+          end
         end
       end
     end

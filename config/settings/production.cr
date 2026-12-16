@@ -3,6 +3,10 @@ Marten.configure :production do |config|
   config.host = "0.0.0.0"
   config.port = 8000
 
+  if log_level = ENV["LOG_LEVEL"]?
+    config.log_level = ::Log::Severity.parse(log_level)
+  end
+
   # Configure key settings through environment variables.
   config.secret_key = ENV.fetch("MARTEN_SECRET_KEY")
 

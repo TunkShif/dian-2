@@ -44,7 +44,10 @@ module SteamWatcher
 
     def poll_once(now : Time = Time.utc) : Array(StatusChanged)
       bindings = SteamPlayer.all.to_a
-      return [] of StatusChanged if bindings.empty?
+      if bindings.empty?
+        Log.debug { "steam status poll skipped: no players configured" }
+        return [] of StatusChanged
+      end
 
       bindings_by_steam_id = bindings.index_by(&.steam_id!)
       steam_ids = bindings_by_steam_id.keys
@@ -58,6 +61,13 @@ module SteamWatcher
 
         if finalized = @session_tracker.track(previous, current, binding, now)
           finalized.to_model.save!
+          Log.info do
+            "play session recorded (" \
+            "steam_id=#{finalized.steam_id}, " \
+            "game=#{finalized.game_name || finalized.app_id}, " \
+            "duration=#{finalized.duration_seconds}s, " \
+            "reason=#{finalized.end_reason})"
+          end
         end
 
         if binding && playing_changed?(previous, current)
@@ -71,16 +81,27 @@ module SteamWatcher
             current_game_name: current.playing_game_name,
             changed_at: now,
           )
+          Log.info do
+            "steam status changed (" \
+            "steam_id=#{event.steam_id}, " \
+            "qq_id=#{event.qq_id}, " \
+            "player=#{event.player_name}, " \
+            "game=#{event.game_label})"
+          end
           events << event
         end
 
         @snapshots[current.steam_id] = current
       end
 
+      Log.debug do
+        "steam status poll completed (players=#{bindings.size}, summaries=#{summaries.size}, events=#{events.size})"
+      end
+
       events.each { |event| @on_status_changed.call(event) }
       events
     rescue ex
-      Log.warn(exception: ex) { "steam status poll failed" }
+      Log.warn(exception: ex) { "steam status poll failed (error=#{ex.class}: #{ex.message})" }
       [] of StatusChanged
     end
 

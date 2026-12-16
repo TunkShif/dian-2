@@ -99,6 +99,7 @@ module Steam
           "l"       => locale.to_steam_param,
         },
         operation: "player_achievements",
+        allow_400_json: true,
       )
 
       stats = envelope.playerstats
@@ -143,6 +144,7 @@ module Steam
       params : Hash(String, String),
       *,
       operation : String,
+      allow_400_json : Bool = false,
     ) : T forall T
       query = URI::Params.encode(params.merge({"key" => @api_key}))
       request_path = "#{@base_uri.path.rchop('/')}#{path}?#{query}"
@@ -158,13 +160,13 @@ module Steam
         http.close
       end
 
-      unless response.success?
+      unless response.success? || (allow_400_json && response.status_code == 400)
         raise HTTPError.new(response.status_code, response.body)
       end
 
       type.from_json(response.body)
     rescue ex
-      Log.warn(exception: ex) { "steam api request failed (operation=#{operation})" }
+      Log.warn(exception: ex) { "steam api request failed (operation=#{operation}, error=#{ex.class}: #{ex.message})" }
       raise ex
     end
   end

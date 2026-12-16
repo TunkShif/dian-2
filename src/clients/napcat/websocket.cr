@@ -61,7 +61,7 @@ module NapCat
           break if stopped?
 
           Log.warn(exception: ex) do
-            "napcat ws error (attempt=#{attempt + 1})"
+            "napcat ws error (attempt=#{attempt + 1}, error=#{ex.class}: #{ex.message})"
           end
         end
 
@@ -160,14 +160,22 @@ module NapCat
         Log.debug { "napcat meta event (type=#{event.meta_event_type}, sub_type=#{event.sub_type})" }
       when Event::Unknown
         Log.debug { "napcat unknown event ignored (post_type=#{event.post_type})" }
+      when Event::GroupMessage
+        Log.debug { "napcat ws group message (group_id=#{event.group_id}, user_id=#{event.user_id}, message_id=#{event.message_id})" }
+        enqueue_event(event)
+      when Event::PrivateMessage
+        Log.debug { "napcat ws private message (user_id=#{event.user_id}, message_id=#{event.message_id})" }
+        enqueue_event(event)
       else
-        begin
-          @events.send(event)
-        rescue Channel::ClosedError
-        end
+        enqueue_event(event)
       end
     rescue ex : JSON::ParseException
       Log.warn(exception: ex) { "invalid napcat ws payload dropped" }
+    end
+
+    private def enqueue_event(event : Event) : Nil
+      @events.send(event)
+    rescue Channel::ClosedError
     end
 
     private def next_backoff(attempt : Int32) : Time::Span

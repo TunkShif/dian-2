@@ -48,7 +48,10 @@ module SteamWatcher
 
     def poll_once(now : Time = Time.utc) : Array(AchievementUnlocked)
       bindings = SteamPlayer.all.to_a
-      return [] of AchievementUnlocked if bindings.empty?
+      if bindings.empty?
+        Log.debug { "steam achievement poll skipped: no players configured" }
+        return [] of AchievementUnlocked
+      end
 
       bindings_by_steam_id = bindings.index_by(&.steam_id!)
       summaries = @steam.player_summaries(bindings_by_steam_id.keys)
@@ -84,10 +87,17 @@ module SteamWatcher
         end
       end
 
+      Log.debug do
+        "steam achievement poll completed (" \
+        "players=#{bindings.size}, " \
+        "active_sessions=#{active_sessions.size}, " \
+        "events=#{events.size})"
+      end
+
       events.each { |event| @on_achievement_unlocked.call(event) }
       events
     rescue ex
-      Log.warn(exception: ex) { "steam achievement poll failed" }
+      Log.warn(exception: ex) { "steam achievement poll failed (error=#{ex.class}: #{ex.message})" }
       [] of AchievementUnlocked
     end
 
@@ -131,6 +141,13 @@ module SteamWatcher
           completion_state: next_state,
           last_checked_at: now,
         )
+        Log.info do
+          "steam achievement baseline created (" \
+          "steam_id=#{summary.steam_id}, " \
+          "app_id=#{app_id}, " \
+          "game=#{summary.playing_game_name || app_id}, " \
+          "unlocked=#{current_unlocked.size})"
+        end
         return nil
       end
 
@@ -154,7 +171,7 @@ module SteamWatcher
       nil
     rescue ex
       Log.warn(exception: ex) do
-        "steam achievement session poll failed (steam_id=#{summary.steam_id}, app_id=#{summary.playing_game_id})"
+        "steam achievement session poll failed (steam_id=#{summary.steam_id}, app_id=#{summary.playing_game_id}, error=#{ex.class}: #{ex.message})"
       end
       nil
     end
@@ -183,7 +200,7 @@ module SteamWatcher
       nil
     rescue ex
       Log.warn(exception: ex) do
-        "steam achievement finalization failed (steam_id=#{snapshot.steam_id}, app_id=#{snapshot.app_id})"
+        "steam achievement finalization failed (steam_id=#{snapshot.steam_id}, app_id=#{snapshot.app_id}, error=#{ex.class}: #{ex.message})"
       end
       nil
     end
@@ -214,7 +231,7 @@ module SteamWatcher
         )
       end
 
-      AchievementUnlocked.new(
+      event = AchievementUnlocked.new(
         steam_id: previous.steam_id!,
         qq_id: previous.qq_id!,
         player_name: player_name,
@@ -223,6 +240,14 @@ module SteamWatcher
         changed_at: changed_at,
         achievements: items,
       )
+      Log.info do
+        "steam achievements unlocked (" \
+        "steam_id=#{event.steam_id}, " \
+        "qq_id=#{event.qq_id}, " \
+        "game=#{event.game_label}, " \
+        "count=#{event.achievements.size})"
+      end
+      event
     end
 
     private def mark_no_stats(

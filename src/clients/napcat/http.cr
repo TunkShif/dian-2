@@ -122,14 +122,15 @@ module NapCat
       end
 
       data = envelope.data || raise APIError.new(action, envelope.retcode, "Missing data in NapCat response for #{action}")
+      Log.debug { "napcat api call ok (action=#{action})" }
       type.from_json(data.to_json)
     rescue ex : APIError
       unless action == "get_group_member_info" && member_not_found?(ex)
-        Log.warn(exception: ex) { "napcat api call failed (action=#{action}, retcode=#{ex.retcode})" }
+        Log.warn(exception: ex) { "napcat api call failed (action=#{action}, retcode=#{ex.retcode}, error=#{ex.message})" }
       end
       raise ex
     rescue ex
-      Log.warn(exception: ex) { "napcat http request failed (action=#{action})" }
+      Log.warn(exception: ex) { "napcat http request failed (action=#{action}, error=#{ex.class}: #{ex.message})" }
       raise ex
     end
 

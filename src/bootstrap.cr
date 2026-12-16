@@ -41,7 +41,12 @@ module Dian
 
         @@status_poller = status_poller.start
         @@achievement_poller = achievement_poller.start
-        Log.info { "steam watchers started" }
+        Log.info do
+          "steam watchers started (" \
+          "players=#{SteamPlayer.all.count}, " \
+          "status_groups=#{GroupSetting.steam_status_target_ids.size}, " \
+          "achievement_groups=#{GroupSetting.steam_achievements_target_ids.size})"
+        end
       else
         Log.warn { "STEAM_API_KEY is empty; steam watchers not started" }
       end
