@@ -1,0 +1,8 @@
+zh:
+  steam:
+    status:
+      playing: "🎮 %{player} 正在游玩 %{game}"
+    achievements:
+      unlocked_single: "🏆 %{player} 在 %{game} 中解锁了成就：%{name}"
+      unlocked_multiple: "🏆 %{player} 在 %{game} 中解锁了 %{total} 个成就："
+      hidden_badge: "🔒"

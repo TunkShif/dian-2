@@ -7,7 +7,8 @@ module TestServer
       handler.call(ctx)
     end
     address = server.bind_unused_port
-    spawn { server.listen }
+    spawn { server.listen unless server.closed? }
+    Fiber.yield
     begin
       yield URI.new(scheme: "http", host: "127.0.0.1", port: address.port).to_s
     ensure
@@ -21,7 +22,8 @@ module TestServer
     end
     server = HTTP::Server.new([ws_handler])
     address = server.bind_unused_port
-    spawn { server.listen }
+    spawn { server.listen unless server.closed? }
+    Fiber.yield
     begin
       yield URI.new(scheme: "ws", host: "127.0.0.1", port: address.port).to_s
     ensure

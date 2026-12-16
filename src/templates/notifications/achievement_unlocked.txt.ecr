@@ -1,0 +1,11 @@
+<%- if @achievements.size == 1 -%>
+<%- ach = @achievements.first -%>
+<%= I18n.t("steam.achievements.unlocked_single", player: @display_name, game: @game_name, name: ach.label) %><%- if desc = ach.clean_description -%>
+
+💬 <%= desc %><%- end -%>
+<%- else -%>
+<%= I18n.t("steam.achievements.unlocked_multiple", player: @display_name, game: @game_name, total: @achievements.size) %>
+<%- @achievements.each do |ach| -%>
+• <%= ach.label %><%- if desc = ach.clean_description %> — <%= desc %><%- end %>
+<%- end -%>
+<%- end -%>

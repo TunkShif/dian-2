@@ -1,0 +1,8 @@
+en:
+  steam:
+    status:
+      playing: "🎮 %{player} is now playing %{game}"
+    achievements:
+      unlocked_single: "🏆 %{player} unlocked %{name} in %{game}"
+      unlocked_multiple: "🏆 %{player} unlocked %{total} achievements in %{game}:"
+      hidden_badge: "🔒"

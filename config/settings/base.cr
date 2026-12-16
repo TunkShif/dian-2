@@ -33,4 +33,9 @@ Marten.configure do |config|
     Marten::Template::ContextProducer::Debug,
     Marten::Template::ContextProducer::I18n,
   ]
+
+  # Internationalization
+  config.i18n.available_locales = [:zh, :en]
+  config.i18n.default_locale = :zh
+  config.i18n.fallbacks = [:en]
 end
