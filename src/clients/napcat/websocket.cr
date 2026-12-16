@@ -3,8 +3,11 @@ require "uri"
 
 module NapCat
   class EventStream
-    DEFAULT_INITIAL_BACKOFF = 1.second
-    DEFAULT_MAX_BACKOFF     = 30.seconds
+    DEFAULT_INITIAL_BACKOFF    = 1.second
+    DEFAULT_MAX_BACKOFF        = 30.seconds
+    DEFAULT_MIN_UPTIME         = 10.seconds
+    DEFAULT_PING_INTERVAL      = 30.seconds
+    DEFAULT_INACTIVITY_TIMEOUT = 60.seconds
 
     getter events : Channel(Event)
 
@@ -15,6 +18,9 @@ module NapCat
       buffer_size : Int32 = 64,
       @initial_backoff : Time::Span = DEFAULT_INITIAL_BACKOFF,
       @max_backoff : Time::Span = DEFAULT_MAX_BACKOFF,
+      @min_uptime : Time::Span = DEFAULT_MIN_UPTIME,
+      @ping_interval : Time::Span = DEFAULT_PING_INTERVAL,
+      @inactivity_timeout : Time::Span = DEFAULT_INACTIVITY_TIMEOUT,
     )
       @events = Channel(Event).new(buffer_size)
       @stop_signal = Channel(Nil).new(1)
@@ -30,10 +36,7 @@ module NapCat
     def stop : Nil
       return unless @stopped.compare_and_set(false, true).last
 
-      begin
-        @ws.try(&.close)
-      rescue
-      end
+      close_ws(@ws)
 
       select
       when @stop_signal.send(nil)
@@ -52,8 +55,8 @@ module NapCat
 
       until stopped?
         begin
-          connected = connect_and_read
-          attempt = 0 if connected
+          uptime = connect_and_read
+          attempt = 0 if uptime >= @min_uptime
         rescue ex
           break if stopped?
 
@@ -71,26 +74,83 @@ module NapCat
       end
     end
 
-    private def connect_and_read : Bool
+    private def connect_and_read : Time::Span
       headers = HTTP::Headers.new
       headers["Authorization"] = "Bearer #{@token}" unless @token.empty?
 
       ws = HTTP::WebSocket.new(URI.parse(@url), headers: headers)
       @ws = ws
+      connected_at = Time.instant
+      last_activity_ms = Atomic(Int64).new(0_i64)
+      watchdog_done = Channel(Nil).new(1)
+
       Log.info { "napcat ws connected (#{@url})" }
 
       ws.on_message do |raw|
+        last_activity_ms.set((Time.instant - connected_at).total_milliseconds.to_i64)
         handle_frame(raw)
+      end
+
+      ws.on_pong do |_|
+        last_activity_ms.set((Time.instant - connected_at).total_milliseconds.to_i64)
       end
 
       ws.on_close do |code, reason|
         Log.info { "napcat ws closed (code=#{code}, reason=#{reason})" }
       end
 
+      spawn_watchdog(ws, connected_at, last_activity_ms, watchdog_done)
+
       ws.run
-      true
+      Time.instant - connected_at
     ensure
+      watchdog_done.try(&.close)
+      close_ws(ws)
       @ws = nil
+    end
+
+    private def spawn_watchdog(
+      ws : HTTP::WebSocket,
+      connected_at : Time::Instant,
+      last_activity_ms : Atomic(Int64),
+      done : Channel(Nil),
+    ) : Nil
+      return unless @ping_interval > Time::Span::ZERO && @inactivity_timeout > Time::Span::ZERO
+
+      spawn(name: "napcat-ws-watchdog") do
+        loop do
+          select
+          when done.receive?
+            break
+          when timeout(@ping_interval)
+            break if stopped?
+
+            idle_ms = (Time.instant - connected_at).total_milliseconds.to_i64 - last_activity_ms.get
+            if idle_ms >= @inactivity_timeout.total_milliseconds
+              Log.warn { "napcat ws inactive for #{(idle_ms / 1000.0).round(1)}s; closing to reconnect" }
+              close_ws(ws)
+              break
+            end
+
+            begin
+              ws.ping
+            rescue ex
+              Log.warn(exception: ex) { "napcat ws ping failed; closing to reconnect" }
+              close_ws(ws)
+              break
+            end
+          end
+        end
+      end
+    end
+
+    private def close_ws(ws : HTTP::WebSocket?) : Nil
+      return unless ws
+
+      begin
+        ws.close unless ws.closed?
+      rescue
+      end
     end
 
     private def handle_frame(raw : String) : Nil
@@ -111,11 +171,13 @@ module NapCat
     end
 
     private def next_backoff(attempt : Int32) : Time::Span
-      seconds = (@initial_backoff.total_seconds * attempt).clamp(
+      exponent = (attempt - 1).clamp(0, 10)
+      base = (@initial_backoff.total_seconds * (2 ** exponent)).clamp(
         @initial_backoff.total_seconds,
         @max_backoff.total_seconds,
       )
-      seconds.seconds
+      jitter = Random.rand(0.8..1.2)
+      (base * jitter).clamp(@initial_backoff.total_seconds, @max_backoff.total_seconds).seconds
     end
 
     private def wait_or_stop(duration : Time::Span) : Nil

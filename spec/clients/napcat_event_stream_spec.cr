@@ -64,4 +64,73 @@ describe NapCat::EventStream do
       stream.stopped?.should be_true
     end
   end
+
+  it "automatically reconnects after server disconnects and resumes receiving events" do
+    connections = Atomic(Int32).new(0)
+
+    ws_handler = ->(ws : HTTP::WebSocket, _ctx : HTTP::Server::Context) {
+      count = connections.add(1) + 1
+      ws.send(SpecFixtures.read("napcat/event_group_message.json"))
+      ws.close if count == 1
+    }
+
+    TestServer.with_websocket(ws_handler) do |ws_url|
+      stream = NapCat::EventStream.new(
+        ws_url,
+        initial_backoff: 20.milliseconds,
+        max_backoff: 50.milliseconds,
+      ).start
+
+      begin
+        2.times do
+          event = select
+          when ev = stream.events.receive
+            ev
+          when timeout(2.seconds)
+            fail("Timed out waiting for NapCat event across reconnect")
+          end
+
+          event.should be_a(NapCat::Event::GroupMessage)
+        end
+
+        connections.get.should be >= 2
+      ensure
+        stream.stop
+      end
+    end
+  end
+
+  it "backs off exponentially instead of hammering when a server flaps immediately" do
+    timestamps = [] of Time::Instant
+    reached = Channel(Nil).new(1)
+
+    ws_handler = ->(ws : HTTP::WebSocket, _ctx : HTTP::Server::Context) {
+      timestamps << Time.instant
+      reached.send(nil) if timestamps.size == 3
+      ws.close
+    }
+
+    TestServer.with_websocket(ws_handler) do |ws_url|
+      stream = NapCat::EventStream.new(
+        ws_url,
+        initial_backoff: 40.milliseconds,
+        max_backoff: 200.milliseconds,
+        min_uptime: 5.seconds,
+      ).start
+
+      begin
+        select
+        when reached.receive
+        when timeout(2.seconds)
+          fail("Timed out waiting for 3 reconnect attempts")
+        end
+      ensure
+        stream.stop
+      end
+
+      first_gap = timestamps[1] - timestamps[0]
+      second_gap = timestamps[2] - timestamps[1]
+      second_gap.should be > first_gap
+    end
+  end
 end
