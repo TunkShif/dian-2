@@ -43,6 +43,17 @@ Marten.configure :production do |config|
   # If you enable the CSP middleware (Marten::Middleware::ContentSecurityPolicy):
   # config.content_security_policy.default_src = [:self]
 
+  # Runtime artifacts root (set by Docker image after `bin/manage collectartifacts`)
+  if root_path = ENV["MARTEN_ROOT_PATH"]?
+    config.root_path = root_path
+  end
+
+  # Persistent SQLite database path (mount a volume at /data in Docker)
+  config.database do |db|
+    db.backend = :sqlite
+    db.name = Path[ENV.fetch("DATABASE_PATH", "dian.db")].expand
+  end
+
   # NapCat & Steam settings
   config.dian.napcat_http_url = ENV.fetch("NAPCAT_HTTP_URL")
   config.dian.napcat_ws_url = ENV.fetch("NAPCAT_WS_URL")

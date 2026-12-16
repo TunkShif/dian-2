@@ -23,6 +23,10 @@ Marten.configure do |config|
   config.database do |db|
     db.backend = :sqlite
     db.name = Path["dian.db"].expand
+    db.options = {
+      "journal_mode" => "WAL",
+      "busy_timeout" => "5000",
+    }
   end
 
   # Templates context producers
