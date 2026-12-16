@@ -1,0 +1,13 @@
+[package]
+name = "dian_media"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+fontdb = "0.23"
+resvg = "0.47"
+tiny-skia = "0.12"
+usvg = "0.47"

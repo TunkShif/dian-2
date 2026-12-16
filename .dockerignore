@@ -9,3 +9,4 @@ spec/
 .env
 .env.*
 !.env.example
+native/dian_media/target/
