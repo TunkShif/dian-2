@@ -10,14 +10,16 @@ module Dian
     def self.start(
       steam : Steam::Client = Dian.steam_client,
       napcat : NapCat::Client = Dian.napcat_client,
+      renderer : Media::SvgRenderer = Media::ResvgRenderer.new,
+      image_fetcher : Media::ImageFetcher = Media::HTTPImageFetcher.new,
     ) : Nil
       @@status_channel = Channel(SteamWatcher::StatusChanged).new(32) if @@status_channel.closed?
       @@achievement_channel = Channel(SteamWatcher::AchievementUnlocked).new(32) if @@achievement_channel.closed?
       status_channel = @@status_channel
       achievement_channel = @@achievement_channel
 
-      status_notifier = SteamWatcher::StatusNotifier.new(napcat)
-      achievement_notifier = SteamWatcher::AchievementNotifier.new(napcat)
+      status_notifier = SteamWatcher::StatusNotifier.new(napcat, renderer: renderer, image_fetcher: image_fetcher)
+      achievement_notifier = SteamWatcher::AchievementNotifier.new(napcat, renderer: renderer, image_fetcher: image_fetcher)
 
       spawn(name: "steam-status-notifier") do
         while event = status_channel.receive?

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="240" viewBox="0 0 920 240">
+  <defs>
+    <linearGradient id="achievement-card-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1117" />
+      <stop offset="100%" stop-color="#171a21" />
+    </linearGradient>
+    <radialGradient id="achievement-glow" cx="18%" cy="22%" r="80%">
+      <stop offset="0%" stop-color="#d4af37" stop-opacity="0.16" />
+      <stop offset="60%" stop-color="#d4af37" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#d4af37" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="achievement-icon-clip">
+      <rect x="28" y="40" width="160" height="160" rx="20" />
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="920" height="240" rx="24" fill="url(#achievement-card-bg)" />
+  <rect x="0" y="0" width="920" height="240" rx="24" fill="url(#achievement-glow)" />
+  <rect x="0" y="0" width="14" height="240" rx="7" fill="#d4af37" />
+  <image
+    href="<%= HTML.escape(@icon_href) %>"
+    x="28"
+    y="40"
+    width="160"
+    height="160"
+    preserveAspectRatio="xMidYMid slice"
+    clip-path="url(#achievement-icon-clip)"
+  />
+  <rect
+    x="28"
+    y="40"
+    width="160"
+    height="160"
+    rx="20"
+    fill="none"
+    stroke="rgba(255,255,255,0.08)"
+    stroke-width="1"
+  />
+  <text
+    x="228"
+    y="92"
+    fill="#f5f7fa"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="42"
+    font-weight="700"
+  ><%= HTML.escape(@player_name) %></text>
+  <text
+    x="228"
+    y="138"
+    fill="#aeb9c8"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="24"
+    font-weight="400"
+  ><%= HTML.escape(I18n.t("steam.cards.achievement_subtitle", game: @game_name)) %></text>
+  <text
+    x="228"
+    y="186"
+    fill="#f5f7fa"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="34"
+    font-weight="600"
+  ><%= HTML.escape(@achievement_name) %></text>
+</svg>

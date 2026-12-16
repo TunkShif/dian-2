@@ -79,6 +79,8 @@ module SteamWatcher
             previous_game_name: previous.try(&.playing_game_name),
             current_game_id: current.playing_game_id.not_nil!,
             current_game_name: current.playing_game_name,
+            avatar_url: current.avatar_url,
+            persona_state: current.state || Steam::PersonaState::Online,
             changed_at: now,
           )
           Log.info do

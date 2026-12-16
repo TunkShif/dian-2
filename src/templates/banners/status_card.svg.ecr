@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="240" viewBox="0 0 920 240">
+  <defs>
+    <linearGradient id="card-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1117" />
+      <stop offset="100%" stop-color="#171a21" />
+    </linearGradient>
+    <radialGradient id="glow" cx="18%" cy="22%" r="80%">
+      <stop offset="0%" stop-color="#66c0f4" stop-opacity="0.18" />
+      <stop offset="60%" stop-color="#66c0f4" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#66c0f4" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="avatar-clip">
+      <rect x="28" y="40" width="160" height="160" />
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="920" height="240" rx="24" fill="url(#card-bg)" />
+  <rect x="0" y="0" width="920" height="240" rx="24" fill="url(#glow)" />
+  <rect x="0" y="0" width="14" height="240" rx="7" fill="<%= HTML.escape(@status_bar_color) %>" />
+  <image
+    href="<%= HTML.escape(@avatar_href) %>"
+    x="28"
+    y="40"
+    width="160"
+    height="160"
+    preserveAspectRatio="xMidYMid slice"
+    clip-path="url(#avatar-clip)"
+  />
+  <rect
+    x="28"
+    y="40"
+    width="160"
+    height="160"
+    fill="none"
+    stroke="rgba(255,255,255,0.08)"
+    stroke-width="1"
+  />
+  <text
+    x="228"
+    y="96"
+    fill="#f5f7fa"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="42"
+    font-weight="700"
+  ><%= HTML.escape(@player_name) %></text>
+  <text
+    x="228"
+    y="138"
+    fill="#aeb9c8"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="24"
+    font-weight="400"
+  ><%= HTML.escape(I18n.t("steam.cards.playing")) %></text>
+  <text
+    x="228"
+    y="188"
+    fill="#f5f7fa"
+    font-family="WenQuanYi Micro Hei, Inter, sans-serif"
+    font-size="34"
+    font-weight="600"
+  ><%= HTML.escape(@game_name) %></text>
+</svg>

@@ -9,6 +9,8 @@ module SteamWatcher
     getter previous_game_name : String?
     getter current_game_id : String
     getter current_game_name : String?
+    getter avatar_url : String?
+    getter persona_state : Steam::PersonaState
     getter changed_at : Time
 
     def initialize(
@@ -19,6 +21,8 @@ module SteamWatcher
       @current_game_name : String? = nil,
       @previous_game_id : String? = nil,
       @previous_game_name : String? = nil,
+      @avatar_url : String? = nil,
+      @persona_state : Steam::PersonaState = Steam::PersonaState::Online,
       @changed_at : Time = Time.utc,
     )
     end

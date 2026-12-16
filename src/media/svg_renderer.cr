@@ -116,6 +116,7 @@ module Media
           len = result.len.to_i
           png_bytes = Bytes.new(len)
           png_bytes.copy_from(result.data, len) if len > 0
+          Log.debug { "rendered svg to png (size=#{result.width}x#{result.height}, bytes=#{len})" }
           RenderedImage.new(
             bytes: png_bytes,
             width: result.width.to_i,

@@ -6,3 +6,8 @@ en:
       unlocked_single: "🏆 %{player} unlocked %{name} in %{game}"
       unlocked_multiple: "🏆 %{player} unlocked %{total} achievements in %{game}:"
       hidden_badge: "🔒"
+    cards:
+      playing: "is playing"
+      achievement_subtitle: "unlocked an achievement in %{game}"
+      default_player: "Steam player"
+      default_game: "a Steam game"

@@ -6,3 +6,8 @@ zh:
       unlocked_single: "🏆 %{player} 在 %{game} 中解锁了成就：%{name}"
       unlocked_multiple: "🏆 %{player} 在 %{game} 中解锁了 %{total} 个成就："
       hidden_badge: "🔒"
+    cards:
+      playing: "正在游玩"
+      achievement_subtitle: "在 %{game} 中取得了成就"
+      default_player: "Steam 玩家"
+      default_game: "一款 Steam 游戏"
