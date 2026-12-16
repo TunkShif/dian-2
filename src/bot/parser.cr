@@ -4,7 +4,10 @@ module Bot
   module Parser
     # Recognized message shape:
     #   [optional Reply] [optional @bot (skipping NapCat auto-@replied-user)] [Text starting with "/"] [extra segments...]
-    def self.parse(event : NapCat::Event::GroupMessage) : Request?
+    def self.parse(
+      event : NapCat::Event::GroupMessage,
+      super_admins : Set(String) = Set(String).new,
+    ) : Request?
       segments = event.segments
       return nil if segments.empty?
 
@@ -45,10 +48,12 @@ module Bot
       name = parts[0]
       raw_args = parts[1]?.try(&.strip) || ""
       extra_segments = (idx + 1) < segments.size ? segments[(idx + 1)..] : [] of NapCat::Segment
+      sender_id = event.user_id.to_s
 
       Request.new(
         group_id: event.group_id.to_s,
-        sender_id: event.user_id.to_s,
+        sender_id: sender_id,
+        sender_role: Role.from_napcat(event.sender.try(&.role), sender_id, super_admins),
         message_id: event.message_id.to_s,
         timestamp: event.time,
         name: name,

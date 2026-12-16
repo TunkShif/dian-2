@@ -4,6 +4,11 @@ module Bot
     Timeout
   end
 
+  enum TimeoutPolicy
+    AutoCommit
+    Expire
+  end
+
   # Thread-safe, strongly-typed staging buffer with sliding inactivity timeouts.
   class TransactionStore(Scope, Entry)
     private class Transaction(E)
@@ -25,6 +30,8 @@ module Bot
       scope : Scope,
       group_id : String,
       entry : Entry,
+      *,
+      replace : Bool = false,
       &on_timeout : Scope, String, Array(Entry) ->
     ) : Int32
       return 0 if @stopped.get
@@ -35,7 +42,11 @@ module Bot
       @mutex.synchronize do
         if existing = @transactions[scope]?
           existing.cancel.close
-          existing.entries << entry
+          if replace
+            existing.entries = [entry]
+          else
+            existing.entries << entry
+          end
           existing.group_id = group_id
           existing.cancel = cancel
           count = existing.entries.size
@@ -86,7 +97,7 @@ module Bot
         when timeout(@timeout)
           next if @stopped.get
 
-          committed = @mutex.synchronize do
+          timed_out = @mutex.synchronize do
             tx = @transactions[scope]?
             next nil unless tx && tx.cancel.same?(cancel)
 
@@ -94,13 +105,13 @@ module Bot
             {tx.group_id, tx.entries}
           end
 
-          if committed
-            group_id, entries = committed
+          if timed_out
+            group_id, entries = timed_out
             begin
               on_timeout.call(scope, group_id, entries)
             rescue ex
               Log.warn(exception: ex) do
-                "transaction auto-commit failed (group_id=#{group_id}, error=#{ex.class}: #{ex.message})"
+                "transaction timeout handler failed (group_id=#{group_id}, error=#{ex.class}: #{ex.message})"
               end
             end
           end

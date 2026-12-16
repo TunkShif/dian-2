@@ -7,6 +7,7 @@ module Dian
     @@status_poller : SteamWatcher::StatusPoller? = nil
     @@achievement_poller : SteamWatcher::AchievementPoller? = nil
     @@event_stream : NapCat::EventStream? = nil
+    @@dispatcher : Bot::Dispatcher? = nil
 
     def self.start(
       steam : Steam::Client = Dian.steam_client,
@@ -60,11 +61,13 @@ module Dian
     def self.stop : Nil
       Log.info { "stopping background workers" }
       @@event_stream.try(&.stop)
+      @@dispatcher.try(&.stop)
       @@status_poller.try(&.stop)
       @@achievement_poller.try(&.stop)
       @@status_channel.close
       @@achievement_channel.close
       @@event_stream = nil
+      @@dispatcher = nil
       @@status_poller = nil
       @@achievement_poller = nil
     end
@@ -83,10 +86,17 @@ module Dian
 
       router = Bot::Router.new([
         Bot::Commands::Help.new,
+        Bot::Commands::Confirm.new,
+        Bot::Commands::Cancel.new,
         Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
+        Bot::Commands::SteamBind.new(steam: steam),
+        Bot::Commands::SteamUnbind.new,
+        Bot::Commands::SteamList.new,
+        Bot::Commands::Notify.new,
       ] of Bot::Command)
 
       dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+      @@dispatcher = dispatcher
       stream = NapCat::EventStream.new(ws_url, token: Marten.settings.dian.napcat_token).start
       @@event_stream = stream
 

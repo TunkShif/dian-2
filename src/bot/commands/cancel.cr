@@ -1,0 +1,21 @@
+require "../command"
+require "../context"
+
+module Bot
+  module Commands
+    class Cancel < Command
+      command "cancel", aliases: ["n"]
+      category "general"
+      usage "/cancel"
+      description_key "bot.confirm.cancel_description"
+
+      def call(ctx : Context) : Nil
+        if pending = ctx.confirmations.cancel(ctx)
+          ctx.reply(I18n.t("bot.confirm.cancelled", action: pending.label))
+        else
+          ctx.reply(I18n.t("bot.confirm.nothing_pending"))
+        end
+      end
+    end
+  end
+end

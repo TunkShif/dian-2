@@ -1,9 +1,12 @@
+require "./role"
+
 module Bot
   Log = ::Log.for("dian.bot")
 
   struct Request
     getter group_id : String
     getter sender_id : String
+    getter sender_role : Role
     getter message_id : String
     getter timestamp : Time
     getter name : String
@@ -24,6 +27,7 @@ module Bot
       @mentions_bot : Bool,
       @reply_to_id : String?,
       @event : NapCat::Event::GroupMessage,
+      @sender_role : Role = Role::Member,
     )
     end
   end

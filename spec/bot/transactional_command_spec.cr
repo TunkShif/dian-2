@@ -169,4 +169,75 @@ describe Bot::TransactionalCommand do
       tx.stop
     end
   end
+
+  it "expires staged entries without committing when timeout_policy is Expire" do
+    expired_signal = Channel(Array(String)).new(1)
+
+    tx = ExpiringTransaction.new(timeout: 50.milliseconds, expired_signal: expired_signal)
+    napcat = FakeNapCatClient.new
+    router = Bot::Router.new(tx.commands)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    begin
+      dispatcher.dispatch(group_msg("/draft:add hello")).should be_true
+
+      select
+      when discarded = expired_signal.receive
+        discarded.should eq(["hello"])
+      when timeout(1.second)
+        fail("Timed out waiting for transaction expiry")
+      end
+
+      tx.commits.should be_empty
+    ensure
+      tx.stop
+    end
+  end
+end
+
+private class ExpiringTransaction < Bot::TransactionalCommand(String, String)
+  getter commits = [] of Array(String)
+
+  def initialize(timeout : Time::Span, @expired_signal : Channel(Array(String)))
+    super(timeout)
+  end
+
+  def stage_command_name : String
+    "draft:add"
+  end
+
+  def commit_command_name : String
+    "draft:done"
+  end
+
+  def timeout_policy : Bot::TimeoutPolicy
+    Bot::TimeoutPolicy::Expire
+  end
+
+  def scope(ctx : Bot::Context) : String
+    ctx.group_id
+  end
+
+  def stage(ctx : Bot::Context) : String?
+    ctx.raw_args
+  end
+
+  def commit(
+    scope : String,
+    entries : Array(String),
+    reason : Bot::CommitReason,
+    group_id : String,
+    napcat : NapCat::Client,
+  ) : Nil
+    @commits << entries
+  end
+
+  def on_expire(
+    scope : String,
+    entries : Array(String),
+    group_id : String,
+    napcat : NapCat::Client,
+  ) : Nil
+    @expired_signal.send(entries)
+  end
 end

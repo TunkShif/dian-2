@@ -13,5 +13,8 @@ module Dian
 
     # Steam Web API key
     property steam_api_key = ""
+
+    # Global bot super-admin QQ IDs (bypass group role checks)
+    property bot_admin_qq_ids = [] of String
   end
 end

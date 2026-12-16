@@ -12,16 +12,68 @@ zh:
       default_player: "Steam 玩家"
       default_game: "一款 Steam 游戏"
   bot:
+    roles:
+      member: "群成员"
+      admin: "群管理员"
+      owner: "群主"
+      super_admin: "超级管理员"
+    role_badges:
+      admin: "[管理]"
+      owner: "[群主]"
+      super_admin: "[超管]"
     help:
       header: "📋 可用命令"
-      description: "查看可用命令列表"
+      usage: "/help [页码|命令|关键词]"
+      description: "查看可用命令、详情说明或搜索命令"
+      details: "支持分页浏览、按命令名/别名查看详细用法，按关键词搜索，以及查看概念说明（roles / confirm）。"
+      examples: |
+        /help
+        /help 2
+        /help steam:bind
+        /help roles
+        /help 通知
       mention_prefix: "@机器人"
       reply_prefix: "[回复消息]"
       aliases: "（别名：%{list}）"
+      page_footer: "第 %{page}/%{total} 页 · 发送 /help <页码> 翻页"
+      hint: "提示：/help <命令或关键词> 查看详情 · /help roles · /help confirm"
+      search_header:
+        one: "🔍 搜索「%{query}」（找到 %{count} 条）"
+        other: "🔍 搜索「%{query}」（找到 %{count} 条）"
+      no_matches: "未找到与「%{query}」匹配的命令，请发送 /help 查看全部命令"
+      detail_aliases: "别名"
+      detail_category: "分类"
+      detail_role: "所需权限"
+      detail_examples: "示例："
+      detail_confirmable: "🔄 二次确认：执行后请核对预览信息，发送 /confirm（/y）确认，或 /cancel（/n）取消（2 分钟后自动失效）。"
+      detail_paired: "🔄 配套命令：%{commands}"
+      categories:
+        steam: "🎮 Steam"
+        group: "⚙️ 群管理"
+        general: "📋 通用"
+      topics:
+        roles: |
+          🔐 权限说明（roles）
+          机器人直接复用 QQ 群内角色进行鉴权：
+          • 群成员：可使用日常查询命令
+          • [管理] 群管理员及以上：可管理本群通知与 Steam 绑定
+          • [群主] 群主及以上：可使用高权限群管理命令
+          • [超管] 超级管理员：由 BOT_ADMIN_QQ_IDS 配置，不受群角色限制
+        confirm: |
+          🔄 二次确认与事务命令（confirm）
+          • 涉及数据修改的命令（如 /steam:bind、/steam:unbind）会先发送预览信息，确认无误后发送 /confirm（或 /y）执行，发送 /cancel（或 /n）取消。
+          • 待确认操作按「群 + 发起人」隔离，2 分钟未确认会自动失效，不会误写入。
+          • 批量事务命令（带 → 配套命令）会暂存多条输入，发送配套提交命令或超时后统一处理。
     errors:
       reply_required: "请回复一条消息"
       no_args_expected: "不需要额外参数"
+      permission_denied: "权限不足，需要「%{role}」及以上权限"
       command_failed: "命令执行失败，请稍后重试"
+    confirm:
+      confirm_description: "确认当前待执行的二次确认操作"
+      cancel_description: "取消当前待执行的二次确认操作"
+      nothing_pending: "当前没有待确认的操作"
+      cancelled: "已取消待确认操作（%{action}）"
     transaction:
       nothing_to_commit: "当前没有待提交的内容"
       nothing_to_cancel: "当前没有待取消的内容"
@@ -31,6 +83,10 @@ zh:
     steam_status:
       usage: "/steam:status @用户"
       description: "查询群友当前的 Steam 状态"
+      details: "查询已绑定群友的实时 Steam 在线/游戏状态；正在游玩时会附带状态卡片。"
+      examples: |
+        /steam:status @群友
+        /zgsm @群友
       mention_required: "请 @ 一个用户"
       not_bound: "未绑定 Steam 账号，请联系管理员绑定"
       api_error: "Steam API 查询失败，请稍后重试"
@@ -42,3 +98,72 @@ zh:
         away: "🟡 离开"
         snooze: "💤 休眠"
         unknown: "❓ 未知"
+    steam_bind:
+      usage: "/steam:bind [@用户] <Steam64 ID>"
+      description: "绑定自己或群友的 Steam64 ID（需二次确认）"
+      details: "群成员可直接绑定/更新自己的 Steam64 ID；群管理员及以上可 @ 他人代为绑定。通过 Steam API 获取玩家昵称并发送确认预览，确认后写入绑定记录。"
+      examples: |
+        /steam:bind 76561198000000001
+        /steam:bind @群友 76561198000000001
+        /y
+      args_required: "请提供 17 位 Steam64 ID（管理员可附带 @用户 为他人绑定）"
+      invalid_steam_id: "Steam64 ID 格式无效（应为 7656 开头的 17 位数字）"
+      steam_id_taken: "该 Steam64 ID 已被 QQ %{qq_id} 绑定"
+      profile_not_found: "未在 Steam 上找到 ID 为 %{steam_id} 的玩家"
+      preview: |
+        📋 请确认绑定信息：
+        • Steam 昵称：%{player}
+        • Steam64 ID：%{steam_id}
+        • 目标 QQ：%{qq_id}
+
+        请发送 /confirm（/y）确认绑定，或 /cancel（/n）取消。
+      preview_rebind: |
+        📋 请确认更新绑定信息（原 Steam64 ID：%{old_steam_id}）：
+        • 新 Steam 昵称：%{player}
+        • 新 Steam64 ID：%{steam_id}
+        • 目标 QQ：%{qq_id}
+
+        请发送 /confirm（/y）确认更新，或 /cancel（/n）取消。
+      bound: "✅ 已绑定 %{player}（Steam: %{steam_id} -> QQ: %{qq_id}）"
+    steam_unbind:
+      usage: "/steam:unbind @用户"
+      description: "解绑群友的 Steam 账号（需二次确认）"
+      details: "显示当前绑定的 Steam 信息并请求二次确认，确认后删除绑定记录。"
+      examples: |
+        /steam:unbind @群友
+        /y
+      preview: |
+        ⚠️ 请确认解绑以下账号：
+        • Steam 昵称：%{player}
+        • Steam64 ID：%{steam_id}
+        • 目标 QQ：%{qq_id}
+
+        请发送 /confirm（/y）确认解绑，或 /cancel（/n）取消。
+      unbound: "✅ 已解绑 %{player}（Steam: %{steam_id} / QQ: %{qq_id}）"
+    steam_list:
+      header:
+        one: "🎮 已绑定 Steam 玩家（共 %{count} 人）"
+        other: "🎮 已绑定 Steam 玩家（共 %{count} 人）"
+      description: "查看当前已绑定的 Steam 玩家列表"
+      empty: "当前还没有已绑定的 Steam 玩家"
+    notify:
+      usage: "/notify [status|achievements|daily|bot|all] [on|off]"
+      description: "查看或开关本群的通知推送"
+      details: "不带参数或仅传 status 可查看当前群的通知状态；开启任一通知项时会自动启用本群机器人总开关。"
+      examples: |
+        /notify
+        /notify status on
+        /notify achievements off
+        /notify all on
+      invalid_args: "请使用 /notify 查看状态，或 /notify <目标> <on|off>"
+      invalid_target: "未知通知项，可选：status / achievements / daily / bot / all"
+      invalid_state: "开关参数仅支持 on / off"
+      updated: "✅ 本群通知设置已更新"
+      status_header: "⚙️ 本群通知设置"
+      on_label: "✅ 开启"
+      off_label: "❌ 关闭"
+      fields:
+        bot: "机器人总开关 (bot)"
+        status: "游戏状态提醒 (status)"
+        achievements: "成就解锁提醒 (achievements)"
+        daily: "每日总结 (daily)"

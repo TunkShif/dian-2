@@ -29,6 +29,22 @@ module Bot
       napcat : NapCat::Client,
     ) : Nil
 
+    def category : String
+      "general"
+    end
+
+    def required_role : Role
+      Role::Member
+    end
+
+    def timeout_policy : TimeoutPolicy
+      TimeoutPolicy::AutoCommit
+    end
+
+    def replace_on_stage? : Bool
+      false
+    end
+
     def stage_aliases : Array(String)
       [] of String
     end
@@ -93,6 +109,22 @@ module Bot
       ctx.reply(I18n.t("bot.transaction.cancelled", count: discarded.size))
     end
 
+    def on_expire(
+      scope : Scope,
+      entries : Array(Entry),
+      group_id : String,
+      napcat : NapCat::Client,
+    ) : Nil
+    end
+
+    def paired_help_commands : Array(String)
+      pairs = ["/#{commit_command_name}"]
+      if cancel_name = cancel_command_name
+        pairs << "/#{cancel_name}"
+      end
+      pairs
+    end
+
     def commands : Array(Command)
       list = [
         StageCommand(Scope, Entry).new(self),
@@ -116,8 +148,14 @@ module Bot
       return unless entry
 
       napcat = ctx.napcat
-      @store.stage(scope(ctx), ctx.group_id, entry) do |timed_out_scope, group_id, entries|
-        commit(timed_out_scope, entries, CommitReason::Timeout, group_id, napcat)
+      policy = timeout_policy
+      @store.stage(scope(ctx), ctx.group_id, entry, replace: replace_on_stage?) do |timed_out_scope, group_id, entries|
+        case policy
+        when .auto_commit?
+          commit(timed_out_scope, entries, CommitReason::Timeout, group_id, napcat)
+        when .expire?
+          on_expire(timed_out_scope, entries, group_id, napcat)
+        end
       end
     end
 
@@ -155,6 +193,14 @@ module Bot
         @tx.stage_command_name
       end
 
+      def category : String
+        @tx.category
+      end
+
+      def required_role : Role
+        @tx.required_role
+      end
+
       def aliases : Array(String)
         @tx.stage_aliases
       end
@@ -165,6 +211,10 @@ module Bot
 
       def description : String?
         @tx.stage_description
+      end
+
+      def paired_commands : Array(String)
+        @tx.paired_help_commands
       end
 
       def reply_required? : Bool
@@ -188,6 +238,14 @@ module Bot
         @tx.commit_command_name
       end
 
+      def category : String
+        @tx.category
+      end
+
+      def required_role : Role
+        @tx.required_role
+      end
+
       def aliases : Array(String)
         @tx.commit_aliases
       end
@@ -198,6 +256,10 @@ module Bot
 
       def description : String?
         @tx.commit_description
+      end
+
+      def hidden_in_help? : Bool
+        true
       end
 
       def mention_required? : Bool
@@ -217,6 +279,14 @@ module Bot
         @tx.cancel_command_name.not_nil!
       end
 
+      def category : String
+        @tx.category
+      end
+
+      def required_role : Role
+        @tx.required_role
+      end
+
       def aliases : Array(String)
         @tx.cancel_aliases
       end
@@ -227,6 +297,10 @@ module Bot
 
       def description : String?
         @tx.cancel_description
+      end
+
+      def hidden_in_help? : Bool
+        true
       end
 
       def mention_required? : Bool

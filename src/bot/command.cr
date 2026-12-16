@@ -1,4 +1,5 @@
 require "./request"
+require "./role"
 require "./throttle"
 
 module Bot
@@ -13,6 +14,22 @@ module Bot
           {{aliases}} of String
         end
       {% end %}
+    end
+
+    macro category(name)
+      def category : String
+        {{name}}
+      end
+    end
+
+    macro require_role(role)
+      def required_role : Bot::Role
+        {% if role.is_a?(SymbolLiteral) %}
+          Bot::Role.parse({{role.id.stringify}})
+        {% else %}
+          {{role}}
+        {% end %}
+      end
     end
 
     macro usage(text)
@@ -33,6 +50,18 @@ module Bot
       end
     end
 
+    macro details_key(key)
+      def details : String?
+        I18n.t({{key}})
+      end
+    end
+
+    macro examples_key(key)
+      def examples : Array(String)
+        I18n.t({{key}}).lines.map(&.strip).reject(&.empty?)
+      end
+    end
+
     macro mention_required(flag = true)
       def mention_required? : Bool
         {{flag}}
@@ -41,6 +70,18 @@ module Bot
 
     macro reply_required(flag = true)
       def reply_required? : Bool
+        {{flag}}
+      end
+    end
+
+    macro confirmable(flag = true)
+      def confirmable? : Bool
+        {{flag}}
+      end
+    end
+
+    macro hidden_in_help(flag = true)
+      def hidden_in_help? : Bool
         {{flag}}
       end
     end
@@ -54,6 +95,14 @@ module Bot
     abstract def name : String
     abstract def call(ctx : Context) : Nil
 
+    def category : String
+      "general"
+    end
+
+    def required_role : Role
+      Role::Member
+    end
+
     def aliases : Array(String)
       [] of String
     end
@@ -66,11 +115,31 @@ module Bot
       nil
     end
 
+    def details : String?
+      nil
+    end
+
+    def examples : Array(String)
+      [] of String
+    end
+
     def mention_required? : Bool
       false
     end
 
     def reply_required? : Bool
+      false
+    end
+
+    def confirmable? : Bool
+      false
+    end
+
+    def paired_commands : Array(String)
+      [] of String
+    end
+
+    def hidden_in_help? : Bool
       false
     end
 

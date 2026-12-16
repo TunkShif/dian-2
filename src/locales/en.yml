@@ -12,16 +12,68 @@ en:
       default_player: "Steam player"
       default_game: "a Steam game"
   bot:
+    roles:
+      member: "Member"
+      admin: "Group Admin"
+      owner: "Group Owner"
+      super_admin: "Super Admin"
+    role_badges:
+      admin: "[Admin]"
+      owner: "[Owner]"
+      super_admin: "[SuperAdmin]"
     help:
       header: "📋 Available commands"
-      description: "Show available commands"
+      usage: "/help [page|command|keyword]"
+      description: "Browse commands, inspect details, or search by keyword"
+      details: "Supports paginated browsing, exact command/alias details, keyword search, and concept guides (roles / confirm)."
+      examples: |
+        /help
+        /help 2
+        /help steam:bind
+        /help roles
+        /help notify
       mention_prefix: "@bot"
       reply_prefix: "[reply]"
       aliases: " (aliases: %{list})"
+      page_footer: "Page %{page}/%{total} · send /help <page> to navigate"
+      hint: "Tip: /help <command or keyword> for details · /help roles · /help confirm"
+      search_header:
+        one: "🔍 Search \"%{query}\" (%{count} match)"
+        other: "🔍 Search \"%{query}\" (%{count} matches)"
+      no_matches: "No commands matched \"%{query}\". Send /help to see all commands."
+      detail_aliases: "Aliases"
+      detail_category: "Category"
+      detail_role: "Required role"
+      detail_examples: "Examples:"
+      detail_confirmable: "🔄 Confirmation required: review the preview card, then send /confirm (/y) to apply or /cancel (/n) to abort (expires after 2 min)."
+      detail_paired: "🔄 Paired commands: %{commands}"
+      categories:
+        steam: "🎮 Steam"
+        group: "⚙️ Group"
+        general: "📋 General"
+      topics:
+        roles: |
+          🔐 Role-based permissions (roles)
+          Permissions follow your existing QQ group role:
+          • Member: everyday lookup commands
+          • [Admin] Group Admin+: manage group notifications and Steam bindings
+          • [Owner] Group Owner+: owner-level group operations
+          • [SuperAdmin] Super Admin: configured via BOT_ADMIN_QQ_IDS across all groups
+        confirm: |
+          🔄 Confirmations & transactional commands (confirm)
+          • Write/management commands (e.g. /steam:bind, /steam:unbind) show a preview first; send /confirm (/y) to apply or /cancel (/n) to abort.
+          • Pending confirmations are scoped per (group, user) and expire automatically after 2 minutes without mutating data.
+          • Multi-step batch commands (marked with →) stage entries until you send their paired commit command or the inactivity timer fires.
     errors:
       reply_required: "a replied message is required"
       no_args_expected: "no arguments expected"
+      permission_denied: "permission denied: requires %{role} or higher"
       command_failed: "command failed, please try again later"
+    confirm:
+      confirm_description: "Confirm your pending two-step action"
+      cancel_description: "Cancel your pending two-step action"
+      nothing_pending: "no pending action to confirm"
+      cancelled: "cancelled pending action (%{action})"
     transaction:
       nothing_to_commit: "nothing to commit"
       nothing_to_cancel: "nothing to cancel"
@@ -31,6 +83,10 @@ en:
     steam_status:
       usage: "/steam:status @user"
       description: "Check a player's current Steam status"
+      details: "Fetches the bound player's live Steam status and attaches a status banner when they are in-game."
+      examples: |
+        /steam:status @user
+        /zgsm @user
       mention_required: "please @-mention a user"
       not_bound: "Steam account not bound, please contact an admin"
       api_error: "Steam API query failed, please try again later"
@@ -42,3 +98,72 @@ en:
         away: "🟡 Away"
         snooze: "💤 Snooze"
         unknown: "❓ Unknown"
+    steam_bind:
+      usage: "/steam:bind [@user] <Steam64 ID>"
+      description: "Bind your own or another user's Steam64 ID (requires confirmation)"
+      details: "Members can bind or update their own Steam64 ID; Group Admins+ can @-mention another user to bind them. Shows a Steam profile preview before saving."
+      examples: |
+        /steam:bind 76561198000000001
+        /steam:bind @user 76561198000000001
+        /y
+      args_required: "please provide a 17-digit Steam64 ID (admins may @-mention another user)"
+      invalid_steam_id: "invalid Steam64 ID (must be 17 digits starting with 7656)"
+      steam_id_taken: "that Steam64 ID is already bound to QQ %{qq_id}"
+      profile_not_found: "no Steam profile found for ID %{steam_id}"
+      preview: |
+        📋 Confirm Steam binding:
+        • Steam name: %{player}
+        • Steam64 ID: %{steam_id}
+        • Target QQ: %{qq_id}
+
+        Send /confirm (/y) to save, or /cancel (/n) to abort.
+      preview_rebind: |
+        📋 Confirm Steam re-binding (previous Steam64 ID: %{old_steam_id}):
+        • New Steam name: %{player}
+        • New Steam64 ID: %{steam_id}
+        • Target QQ: %{qq_id}
+
+        Send /confirm (/y) to update, or /cancel (/n) to abort.
+      bound: "✅ Bound %{player} (Steam: %{steam_id} -> QQ: %{qq_id})"
+    steam_unbind:
+      usage: "/steam:unbind @user"
+      description: "Unbind a user's Steam account (requires confirmation)"
+      details: "Previews the current Steam binding and deletes it once confirmed."
+      examples: |
+        /steam:unbind @user
+        /y
+      preview: |
+        ⚠️ Confirm unbinding this Steam account:
+        • Steam name: %{player}
+        • Steam64 ID: %{steam_id}
+        • Target QQ: %{qq_id}
+
+        Send /confirm (/y) to unbind, or /cancel (/n) to abort.
+      unbound: "✅ Unbound %{player} (Steam: %{steam_id} / QQ: %{qq_id})"
+    steam_list:
+      header:
+        one: "🎮 Bound Steam players (%{count})"
+        other: "🎮 Bound Steam players (%{count})"
+      description: "List all bound Steam players"
+      empty: "no Steam players are bound yet"
+    notify:
+      usage: "/notify [status|achievements|daily|bot|all] [on|off]"
+      description: "View or toggle notifications for this group"
+      details: "Run without arguments (or with status) to inspect current toggles. Enabling any feed also turns on the group's master switch."
+      examples: |
+        /notify
+        /notify status on
+        /notify achievements off
+        /notify all on
+      invalid_args: "use /notify to view status, or /notify <target> <on|off>"
+      invalid_target: "unknown target; choose from: status, achievements, daily, bot, all"
+      invalid_state: "state must be on or off"
+      updated: "✅ Group notification settings updated"
+      status_header: "⚙️ Group notification settings"
+      on_label: "✅ On"
+      off_label: "❌ Off"
+      fields:
+        bot: "Master switch (bot)"
+        status: "Game status alerts (status)"
+        achievements: "Achievement alerts (achievements)"
+        daily: "Daily summary (daily)"

@@ -63,13 +63,14 @@ describe Bot::Dispatcher do
     napcat.sent_messages.size.should eq(1)
     text = napcat.sent_messages.first.segments.first.as(NapCat::Segment::Text).text
     text.should contain("📋 可用命令")
-    text.should contain("• /help（别名：/h）")
-    text.should contain("查看可用命令列表")
-    text.should contain("• @机器人 /steam:status @用户（别名：/zgsm）")
+    text.should contain("🎮 Steam")
+    text.should contain("📋 通用")
+    text.should contain("• /help [页码|命令|关键词]（别名：/h）")
+    text.should contain("• /steam:status @用户（别名：/zgsm）")
     text.should contain("查询群友当前的 Steam 状态")
   end
 
-  it "enforces mention_required and throttle on /steam:status and replies with banner when playing" do
+  it "dispatches /steam:status without @bot mention, replies with banner, and enforces throttle" do
     SteamPlayer.create!(steam_id: "76561198000000001", qq_id: "67890", display_name: "Alice")
 
     steam = FakeSteamClient.new
@@ -91,18 +92,10 @@ describe Bot::Dispatcher do
     ] of Bot::Command)
     dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
 
-    # Without @bot mention -> ignored
-    dispatcher.dispatch(bot_group_event([
-      NapCat::Segment::Text.new("/zgsm "),
-      NapCat::Segment::At.new("67890"),
-    ] of NapCat::Segment)).should be_false
-    napcat.sent_messages.should be_empty
-
-    # With @bot mention -> replies with @user, text, and banner image
+    # Works directly without @bot mention -> replies with @user, text, and banner image
     I18n.with_locale(:zh) do
       dispatcher.dispatch(bot_group_event([
-        NapCat::Segment::At.new("999999"),
-        NapCat::Segment::Text.new(" /zgsm "),
+        NapCat::Segment::Text.new("/zgsm "),
         NapCat::Segment::At.new("67890"),
       ] of NapCat::Segment)).should be_true
     end

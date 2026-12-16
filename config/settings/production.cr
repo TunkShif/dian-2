@@ -63,4 +63,7 @@ Marten.configure :production do |config|
   config.dian.napcat_ws_url = ENV.fetch("NAPCAT_WS_URL")
   config.dian.napcat_token = ENV.fetch("NAPCAT_TOKEN")
   config.dian.steam_api_key = ENV.fetch("STEAM_API_KEY")
+  if admin_ids = ENV["BOT_ADMIN_QQ_IDS"]?
+    config.dian.bot_admin_qq_ids = admin_ids.split(",").map(&.strip).reject(&.empty?)
+  end
 end

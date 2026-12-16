@@ -1,4 +1,5 @@
 require "./command"
+require "./confirmation_store"
 require "./request"
 
 module Bot
@@ -7,12 +8,14 @@ module Bot
     getter napcat : NapCat::Client
     getter router : Router
     getter command : Command
+    getter confirmations : ConfirmationStore
 
     def initialize(
       @request : Request,
       @napcat : NapCat::Client,
       @router : Router,
       @command : Command,
+      @confirmations : ConfirmationStore = ConfirmationStore.new,
     )
     end
 
@@ -24,8 +27,27 @@ module Bot
       @request.sender_id
     end
 
+    def sender_role : Role
+      @request.sender_role
+    end
+
     def raw_args : String
       @request.raw_args
+    end
+
+    # Collects whitespace-separated text tokens from both `raw_args` and any
+    # trailing `NapCat::Segment::Text` segments (e.g. text typed after an @-mention).
+    def arg_tokens : Array(String)
+      tokens = [] of String
+      tokens.concat(@request.raw_args.split) unless @request.raw_args.empty?
+
+      @request.extra_segments.each do |seg|
+        if seg.is_a?(NapCat::Segment::Text)
+          tokens.concat(seg.text.split)
+        end
+      end
+
+      tokens
     end
 
     def reply_to_id : String?
@@ -46,6 +68,10 @@ module Bot
 
     def first_mention : String?
       mentions.first?
+    end
+
+    def request_confirmation(label : String = @command.name, &on_confirm : Context ->) : Nil
+      @confirmations.request(group_id, sender_id, label, &on_confirm)
     end
 
     def reply(text : String) : Int64

@@ -1,3 +1,4 @@
+require "./confirmation_store"
 require "./context"
 require "./parser"
 require "./router"
@@ -5,10 +6,14 @@ require "./throttle"
 
 module Bot
   class Dispatcher
+    getter confirmations : ConfirmationStore
+
     def initialize(
       @router : Router,
       @napcat : NapCat::Client = Dian.napcat_client,
       @throttle : Throttle = Throttle.new,
+      @confirmations : ConfirmationStore = ConfirmationStore.new,
+      @super_admins : Set(String) = Marten.settings.dian.bot_admin_qq_ids.to_set,
     )
     end
 
@@ -22,10 +27,14 @@ module Bot
       end
     end
 
+    def stop : Nil
+      @confirmations.stop
+    end
+
     def dispatch(event : NapCat::Event) : Bool
       return false unless event.is_a?(NapCat::Event::GroupMessage)
 
-      request = Parser.parse(event)
+      request = Parser.parse(event, @super_admins)
       return false unless request
 
       command = @router.lookup(request.name)
@@ -35,7 +44,20 @@ module Bot
         return false
       end
 
-      ctx = Context.new(request, @napcat, @router, command)
+      ctx = Context.new(request, @napcat, @router, command, @confirmations)
+
+      if request.sender_role < command.required_role
+        Log.info do
+          "bot command denied by role (" \
+          "command=#{command.name}, " \
+          "group_id=#{request.group_id}, " \
+          "sender_id=#{request.sender_id}, " \
+          "sender_role=#{request.sender_role}, " \
+          "required_role=#{command.required_role})"
+        end
+        ctx.reply(I18n.t("bot.errors.permission_denied", role: command.required_role.label))
+        return true
+      end
 
       if command.reply_required? && request.reply_to_id.nil?
         ctx.reply_usage(I18n.t("bot.errors.reply_required"))
