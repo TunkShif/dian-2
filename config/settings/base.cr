@@ -22,7 +22,7 @@ Marten.configure do |config|
   # https://martenframework.com/docs/development/reference/settings#database-settings
   config.database do |db|
     db.backend = :sqlite
-    db.name = Path["dian-r.db"].expand
+    db.name = Path["dian.db"].expand
   end
 
   # Templates context producers

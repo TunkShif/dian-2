@@ -1,0 +1,23 @@
+{
+  "post_type": "message",
+  "message_type": "group",
+  "sub_type": "normal",
+  "self_id": 999999,
+  "group_id": 200,
+  "user_id": 12345,
+  "message_id": 555666,
+  "time": 1718171077,
+  "raw_message": "[CQ:at,qq=999999] /steam:status [CQ:at,qq=67890]",
+  "sender": {
+    "user_id": 12345,
+    "nickname": "Dian User",
+    "card": "群昵称",
+    "role": "member"
+  },
+  "message": [
+    { "type": "at", "data": { "qq": "999999" } },
+    { "type": "text", "data": { "text": " /steam:status " } },
+    { "type": "at", "data": { "qq": "67890" } },
+    { "type": "face", "data": { "id": "178" } }
+  ]
+}

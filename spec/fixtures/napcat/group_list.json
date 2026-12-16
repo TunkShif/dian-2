@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "retcode": 0,
+  "data": [
+    {
+      "group_id": 100,
+      "group_name": "first",
+      "group_remark": "",
+      "member_count": 10
+    },
+    {
+      "group_id": 200,
+      "group_name": "second",
+      "group_remark": "friends",
+      "member_count": 20
+    }
+  ],
+  "message": "",
+  "wording": ""
+}

@@ -1,6 +1,12 @@
 name: dian-r
 version: 0.1.0
 
+targets:
+  server:
+    main: src/server.cr
+  manage:
+    main: manage.cr
+
 dependencies:
   marten:
     github: martenframework/marten

@@ -42,4 +42,10 @@ Marten.configure :production do |config|
 
   # If you enable the CSP middleware (Marten::Middleware::ContentSecurityPolicy):
   # config.content_security_policy.default_src = [:self]
+
+  # NapCat & Steam settings
+  config.dian.napcat_http_url = ENV.fetch("NAPCAT_HTTP_URL")
+  config.dian.napcat_ws_url = ENV.fetch("NAPCAT_WS_URL")
+  config.dian.napcat_token = ENV.fetch("NAPCAT_TOKEN")
+  config.dian.steam_api_key = ENV.fetch("STEAM_API_KEY")
 end

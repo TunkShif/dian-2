@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "retcode": 0,
+  "data": {
+    "group_id": 100200,
+    "group_name": "Dian Friends",
+    "group_remark": "Main Group",
+    "member_count": 42,
+    "max_member_count": 200
+  },
+  "message": "",
+  "wording": ""
+}

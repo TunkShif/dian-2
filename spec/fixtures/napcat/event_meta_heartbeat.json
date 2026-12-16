@@ -1,0 +1,7 @@
+{
+  "post_type": "meta_event",
+  "meta_event_type": "heartbeat",
+  "self_id": 999999,
+  "time": 1718171080,
+  "interval": 30000
+}

@@ -1,0 +1,17 @@
+{
+  "response": {
+    "players": [
+      {
+        "steamid": "76561198000000000",
+        "personaname": "test player",
+        "profileurl": "https://steamcommunity.com/id/test-player",
+        "avatarfull": "https://cdn.example/avatar.jpg",
+        "personastate": 1,
+        "lastlogoff": 1700000000,
+        "timecreated": 1600000000,
+        "gameid": "730",
+        "gameextrainfo": "Counter-Strike 2"
+      }
+    ]
+  }
+}

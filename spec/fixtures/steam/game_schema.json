@@ -1,0 +1,18 @@
+{
+  "game": {
+    "gameName": "ELDEN RING",
+    "gameVersion": "47",
+    "availableGameStats": {
+      "achievements": [
+        {
+          "name": "ACH01",
+          "displayName": "艾尔登之王",
+          "description": "达成「艾尔登之王」结局。",
+          "hidden": 1,
+          "icon": "https://cdn.example/ach01.jpg",
+          "icongray": "https://cdn.example/ach01-gray.jpg"
+        }
+      ]
+    }
+  }
+}

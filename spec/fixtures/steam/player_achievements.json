@@ -1,0 +1,23 @@
+{
+  "playerstats": {
+    "steamID": "76561198000000000",
+    "gameName": "Counter-Strike 2",
+    "success": true,
+    "achievements": [
+      {
+        "apiname": "PLAY_CS2",
+        "achieved": 1,
+        "unlocktime": 1718171077,
+        "name": "全新的开始",
+        "description": "这是全新的开始。"
+      },
+      {
+        "apiname": "LOCKED_ACH",
+        "achieved": 0,
+        "unlocktime": 0,
+        "name": "未解锁成就",
+        "description": ""
+      }
+    ]
+  }
+}

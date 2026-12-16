@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "retcode": 1200,
+  "data": null,
+  "message": "群(100)成员12345不存在",
+  "wording": "群(100)成员12345不存在"
+}
