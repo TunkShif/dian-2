@@ -120,7 +120,6 @@ module SteamWatcher
       app_id : String,
       now : Time,
     ) : AchievementUnlocked?
-
       if previous && skip_state?(previous.completion_state!)
         previous.game_name = summary.playing_game_name
         previous.last_checked_at = now

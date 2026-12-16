@@ -15,7 +15,7 @@ module Bot
       def initialize(
         @steam : Steam::Client = Dian.steam_client,
         @renderer : Media::SvgRenderer? = nil,
-        @image_fetcher : Media::ImageFetcher = Media::HTTPImageFetcher.new,
+        @image_fetcher : Media::ImageFetcher = Dian.image_fetcher,
       )
       end
 

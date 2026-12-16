@@ -12,8 +12,8 @@ module Dian
     def self.start(
       steam : Steam::Client = Dian.steam_client,
       napcat : NapCat::Client = Dian.napcat_client,
-      renderer : Media::SvgRenderer = Media::ResvgRenderer.new,
-      image_fetcher : Media::ImageFetcher = Media::HTTPImageFetcher.new,
+      renderer : Media::SvgRenderer = Dian.svg_renderer,
+      image_fetcher : Media::ImageFetcher = Dian.image_fetcher,
     ) : Nil
       @@status_channel = Channel(SteamWatcher::StatusChanged).new(32) if @@status_channel.closed?
       @@achievement_channel = Channel(SteamWatcher::AchievementUnlocked).new(32) if @@achievement_channel.closed?
