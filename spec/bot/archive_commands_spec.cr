@@ -225,4 +225,34 @@ describe "Archive bot commands" do
     end
     napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("1~5")
   end
+
+  it "handles /thread:today (/today, /otd) with optional MM-DD date and validation" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    router = Bot::Router.new([Bot::Commands::ThreadToday.new(service: service, presenter: presenter)] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    t = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2024, 10, 1, 4, 0, 0))
+    ArchiveMessage.create!(
+      thread: t,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("国庆黑历史")] of StoredSegment),
+      plain_text: "国庆黑历史",
+    )
+
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/otd 10-01", nil, group_id: 100_i64, user_id: 40_i64)).should be_true
+    end
+    combined = napcat.sent_messages.last.segments.map(&.as(NapCat::Segment::Text).text).join
+    combined.should contain("历史上的今天")
+    combined.should contain("国庆黑历史")
+
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/today 13-99", nil, group_id: 100_i64, user_id: 41_i64)).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("MM-DD")
+  end
 end

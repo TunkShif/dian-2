@@ -1,0 +1,13 @@
+<%- if @single_years_ago -%>
+<%- if @window_days == 0 -%>
+<%= I18n.t("archive.on_this_day.single_exact", years: @single_years_ago, date: @single_date, sender: @single_sender) %>
+<%- else -%>
+<%= I18n.t("archive.on_this_day.single_expanded", years: @single_years_ago, date: @single_date, window: @window_days, sender: @single_sender) %>
+<%- end -%>
+<%- else -%>
+<%- if @window_days == 0 -%>
+<%= I18n.t("archive.on_this_day.batch_exact", date: @target_label, count: @count) %>
+<%- else -%>
+<%= I18n.t("archive.on_this_day.batch_expanded", date: @target_label, window: @window_days, count: @count) %>
+<%- end -%>
+<%- end -%>

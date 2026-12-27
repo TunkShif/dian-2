@@ -1,4 +1,39 @@
 zh:
+  archive:
+    placeholders:
+      default_sender: "群友"
+      unknown_date: "未知日期"
+      empty_message: "[空消息]"
+      image: "[图片]"
+      audio: "[语音]"
+      video: "[视频]"
+      forward: "[聊天记录]"
+      forwarded_message: "[转发消息]"
+      message: "[消息]"
+    headers:
+      inline_with_sender: "📜 #%{id} · %{date} · %{sender}"
+      inline_compact: "📜 #%{id} · %{date}"
+      thread_nickname: "典 #%{id}"
+      nested_thread_nickname: "典 #%{id} (%{date})"
+      forward_summary:
+        one: "📜 典 #%{id} · %{date} · 共 %{count} 条消息"
+        other: "📜 典 #%{id} · %{date} · 共 %{count} 条消息"
+      random_batch_nickname: "🎲 随机入典"
+      random_batch_summary:
+        one: "🎲 随机抽取 %{count} 条入典记录"
+        other: "🎲 随机抽取 %{count} 条入典记录"
+      quote_prefix: "↩️ 引用 %{sender}：%{preview}"
+    on_this_day:
+      nickname: "🕰️ 历史上的今天"
+      single_exact: "🕰️ 历史上的今天 · %{years} 年前 (%{date}) · %{sender}"
+      single_expanded: "🕰️ 历史上的今天（±%{window}天）· %{years} 年前 (%{date}) · %{sender}"
+      batch_exact:
+        one: "🕰️ 历史上的今天（%{date}）· 往年同期 %{count} 条记录"
+        other: "🕰️ 历史上的今天（%{date}）· 往年同期 %{count} 条记录"
+      batch_expanded:
+        one: "🕰️ 历史上的今天（%{date} ±%{window}天）· 当天无记录，已扩大范围找到 %{count} 条"
+        other: "🕰️ 历史上的今天（%{date} ±%{window}天）· 当天无记录，已扩大范围找到 %{count} 条"
+      item_header: "🕰️ %{years} 年前 · #%{id} (%{date})"
   steam:
     status:
       playing: "🎮 %{player} 正在游玩 %{game}"
@@ -201,3 +236,16 @@ zh:
       invalid_count: "抽取数量须为 1~%{max} 之间的整数"
       empty: "本群还没有入典记录"
       empty_for_user: "本群还没有该群友的入典记录"
+    thread_today:
+      usage: "/thread:today [MM-DD] [@用户]"
+      description: "查看历史上的今天（往年同期）本群的入典记录"
+      details: "按北京时间查找往年今天的入典记录（每年优先各抽 1 条，最多 5 条）；当天无记录时自动扩大到前后 3 天或 7 天。支持指定月日或 @群友。"
+      examples: |
+        /thread:today
+        /today
+        /otd 10-01
+        /today @群友
+      invalid_args: "最多支持 1 个日期参数（MM-DD）和 1 个 @群友"
+      invalid_date: "日期格式无效，请使用 MM-DD 或 M/D（例如 10-01）"
+      empty: "本群往年同期（±7天内）还没有入典记录"
+      empty_for_user: "本群往年同期（±7天内）还没有该群友的入典记录"

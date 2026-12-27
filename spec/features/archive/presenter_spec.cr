@@ -217,4 +217,28 @@ describe Archive::Presenter do
     nested_children.size.should eq(2)
     nested_children[1].content.first.as(NapCat::Segment::Text).text.should eq("[图2]")
   end
+
+  it "renders localized English output and on_this_day banners without hardcoded Chinese" do
+    t = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2024, 12, 27, 4, 0, 0))
+    ArchiveMessage.create!(
+      thread: t,
+      position: 0,
+      sender_id: nil,
+      sender_name: nil,
+      segments: StoredSegmentList.new([StoredSegment::Unsupported.new("record", nil)] of StoredSegment),
+    )
+
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    result = Archive::OnThisDayResult.new([t], 12, 27, 3, 2026)
+
+    I18n.with_locale(:en) do
+      payload = presenter.render_on_this_day(result).as(Archive::Presenter::InlinePayload)
+      text = payload.segments.map(&.as(NapCat::Segment::Text).text).join
+      text.should contain("On This Day")
+      text.should contain("±3d")
+      text.should contain("2y ago")
+      text.should contain("Member")
+      text.should contain("[Audio]")
+    end
+  end
 end

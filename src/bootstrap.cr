@@ -98,6 +98,7 @@ module Dian
         Bot::Commands::Cancel.new,
         Bot::Commands::ThreadSave.new(service: archive_service),
         Bot::Commands::ThreadRandom.new(service: archive_service, presenter: archive_presenter),
+        Bot::Commands::ThreadToday.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
         Bot::Commands::SteamBind.new(steam: steam),
         Bot::Commands::SteamUnbind.new,

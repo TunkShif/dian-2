@@ -186,4 +186,51 @@ describe Archive::Service do
     reply_seg.raw_id.should eq("9999999")
     reply_seg.message_id.should be_nil
   end
+
+  describe "#on_this_day" do
+    it "matches past years in UTC+8, excludes current year, and prioritizes one per year" do
+      # 2026-12-27 12:00+08:00 -> 2026-12-27T04:00:00Z
+      now = Time.utc(2026, 12, 27, 4, 0, 0)
+
+      # Current year (must be excluded)
+      ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 12, 27, 1, 0, 0))
+
+      # 2025-12-27 00:30+08:00 == 2025-12-26 16:30Z (tests UTC+8 boundary!)
+      t2025 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2025, 12, 26, 16, 30, 0))
+      # Two entries in 2024 on 12-27
+      ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2024, 12, 27, 2, 0, 0))
+      ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2024, 12, 27, 5, 0, 0))
+      # One entry in 2023 on 12-27
+      t2023 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2023, 12, 27, 3, 0, 0))
+
+      service = Archive::Service.new(napcat: FakeNapCatClient.new)
+      result = service.on_this_day("100", limit: 3, now: now)
+
+      result.exact?.should be_true
+      result.window_days.should eq(0)
+      result.threads.size.should eq(3)
+      # Each of 2025, 2024, 2023 gets 1 slot, ordered newest year first
+      years = result.threads.map { |t| t.archived_at!.in(Archive::Service::ASIA_SHANGHAI).year }
+      years.should eq([2025, 2024, 2023])
+      result.threads.first.id.should eq(t2025.id)
+      result.threads.last.id.should eq(t2023.id)
+    end
+
+    it "progressively expands window from +-3d to +-7d and handles leap day 02-29" do
+      now = Time.utc(2026, 10, 1, 4, 0, 0)
+      # 5 days away -> missed by exact (0) and +-3, caught by +-7
+      t_near = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2025, 10, 6, 4, 0, 0))
+
+      service = Archive::Service.new(napcat: FakeNapCatClient.new)
+      res = service.on_this_day("100", now: now)
+      res.window_days.should eq(7)
+      res.threads.map(&.id).should eq([t_near.id])
+
+      # Leap day 02-29 queried against non-leap past year 2025
+      t_feb28 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2025, 2, 28, 4, 0, 0))
+      leap_res = service.on_this_day("100", month: 2, day: 29, now: now)
+      leap_res.window_days.should eq(0)
+      leap_res.threads.map(&.id).should eq([t_feb28.id])
+    end
+  end
 end

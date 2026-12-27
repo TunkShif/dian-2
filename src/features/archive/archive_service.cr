@@ -12,21 +12,41 @@ module Archive
   class FetchError < Error
   end
 
-  # Persists QQ messages into `threads` / `messages` / `media_assets`.
-  #
-  # Handles:
-  # - Image downloading & dual-dedup storage via `Media::AssetStore`
-  # - Recursive `forward` expansion (inline `content` first, `get_forward_msg` fallback)
-  # - Privacy-masked forwarded senders (e.g. `1094950020`, `0`) stored with `sender_id = nil`
-  # - `reply` target fetching (including replies to forwarded threads) with graceful degradation
-  # - Short-window concurrent deduplication for single-message saves
+  struct OnThisDayResult
+    getter threads : Array(ArchiveThread)
+    getter month : Int32
+    getter day : Int32
+    getter window_days : Int32
+    getter reference_year : Int32
+
+    def initialize(
+      @threads : Array(ArchiveThread),
+      @month : Int32,
+      @day : Int32,
+      @window_days : Int32,
+      @reference_year : Int32,
+    )
+    end
+
+    def empty? : Bool
+      @threads.empty?
+    end
+
+    def exact? : Bool
+      @window_days == 0
+    end
+  end
+
+  # Persists and queries QQ messages in `threads` / `messages` / `media_assets`.
   class Service
     # QQ NT privacy-masked placeholder UINs observed in cross-group forwards.
     ANONYMOUS_FORWARD_USER_IDS = Set{"0", "1094950020"}
 
-    MAX_FORWARD_DEPTH  = 4
-    MAX_REPLY_DEPTH    = 2
-    DEFAULT_DEDUPE_TTL = 5.seconds
+    MAX_FORWARD_DEPTH   = 4
+    MAX_REPLY_DEPTH     = 2
+    DEFAULT_DEDUPE_TTL  = 5.seconds
+    ASIA_SHANGHAI       = Time::Location.fixed("UTC+8", 8 * 3600)
+    ON_THIS_DAY_WINDOWS = [0, 3, 7]
 
     def initialize(
       @napcat : NapCat::Client = Dian.napcat_client,
@@ -56,18 +76,8 @@ module Archive
     ) : Array(ArchiveThread)
       return [] of ArchiveThread if count <= 0
 
-      qs = ArchiveThread.filter(group_id: group_id, kind: ArchiveThread::Kind::Archive)
-
-      if sender_id
-        matching_ids = ArchiveMessage
-          .filter(sender_id: sender_id)
-          .pluck(:thread_id)
-          .compact_map(&.first.as?(Int64 | Int32))
-          .uniq!
-        return [] of ArchiveThread if matching_ids.empty?
-
-        qs = qs.filter(id__in: matching_ids)
-      end
+      qs = group_archive_queryset(group_id, sender_id)
+      return [] of ArchiveThread unless qs
 
       candidate_ids = qs.pluck(:id).compact_map(&.first.as?(Int64 | Int32))
       return [] of ArchiveThread if candidate_ids.empty?
@@ -75,6 +85,46 @@ module Archive
       picked_ids = candidate_ids.sample(Math.min(count, candidate_ids.size))
       by_id = ArchiveThread.filter(id__in: picked_ids).to_a.index_by(&.id!)
       picked_ids.compact_map { |id| by_id[id]? }
+    end
+
+    def on_this_day(
+      group_id : String,
+      *,
+      sender_id : String? = nil,
+      month : Int32? = nil,
+      day : Int32? = nil,
+      limit : Int32 = 5,
+      now : Time = Time.utc,
+      location : Time::Location = ASIA_SHANGHAI,
+    ) : OnThisDayResult
+      local_now = now.in(location)
+      target_month = month || local_now.month
+      target_day = day || local_now.day
+      current_year = local_now.year
+
+      base_qs = group_archive_queryset(group_id, sender_id)
+      unless base_qs
+        return OnThisDayResult.new([] of ArchiveThread, target_month, target_day, 0, current_year)
+      end
+
+      earliest = base_qs.order(:archived_at).first
+      earliest_time = earliest.try(&.archived_at)
+      if earliest_time.nil? || earliest_time.in(location).year >= current_year
+        return OnThisDayResult.new([] of ArchiveThread, target_month, target_day, 0, current_year)
+      end
+
+      earliest_year = earliest_time.in(location).year
+      years = (earliest_year..(current_year - 1)).to_a.reverse!
+
+      ON_THIS_DAY_WINDOWS.each do |window|
+        by_year = collect_on_this_day_by_year(base_qs, years, target_month, target_day, window, location)
+        next if by_year.empty?
+
+        picked = pick_across_years(by_year, limit)
+        return OnThisDayResult.new(picked, target_month, target_day, window, current_year)
+      end
+
+      OnThisDayResult.new([] of ArchiveThread, target_month, target_day, 0, current_year)
     end
 
     def save_single(
@@ -128,6 +178,83 @@ module Archive
       end
 
       thread || raise Error.new("Archive transaction did not create thread")
+    end
+
+    private def group_archive_queryset(group_id : String, sender_id : String?)
+      qs = ArchiveThread.filter(group_id: group_id, kind: ArchiveThread::Kind::Archive)
+      return qs unless sender_id
+
+      matching_ids = ArchiveMessage
+        .filter(sender_id: sender_id)
+        .pluck(:thread_id)
+        .compact_map(&.first.as?(Int64 | Int32))
+        .uniq!
+      return nil if matching_ids.empty?
+
+      qs.filter(id__in: matching_ids)
+    end
+
+    private def collect_on_this_day_by_year(
+      base_qs,
+      years : Array(Int32),
+      month : Int32,
+      day : Int32,
+      window : Int32,
+      location : Time::Location,
+    ) : Hash(Int32, Array(ArchiveThread))
+      by_year = {} of Int32 => Array(ArchiveThread)
+
+      years.each do |year|
+        start_utc, end_utc = local_date_window_utc(year, month, day, window, location)
+        matched = base_qs.filter(archived_at__gte: start_utc, archived_at__lt: end_utc).to_a
+        by_year[year] = matched unless matched.empty?
+      end
+
+      by_year
+    end
+
+    private def local_date_window_utc(
+      year : Int32,
+      month : Int32,
+      day : Int32,
+      window : Int32,
+      location : Time::Location,
+    ) : Tuple(Time, Time)
+      if month == 2 && day == 29 && !Time.leap_year?(year)
+        anchor = Time.local(year, 2, 28, location: location)
+        start_local = anchor - window.days
+        end_local = anchor + (window + 2).days
+      else
+        anchor = Time.local(year, month, day, location: location)
+        start_local = anchor - window.days
+        end_local = anchor + (window + 1).days
+      end
+
+      {start_local.to_utc, end_local.to_utc}
+    end
+
+    private def pick_across_years(
+      by_year : Hash(Int32, Array(ArchiveThread)),
+      limit : Int32,
+    ) : Array(ArchiveThread)
+      picked = [] of ArchiveThread
+      leftovers = [] of ArchiveThread
+
+      by_year.keys.sort!.reverse!.each do |year|
+        pool = by_year[year].shuffle
+        if picked.size < limit && (first = pool.shift?)
+          picked << first
+        end
+        leftovers.concat(pool)
+      end
+
+      remaining = limit - picked.size
+      if remaining > 0 && !leftovers.empty?
+        picked.concat(leftovers.sample(Math.min(remaining, leftovers.size)))
+      end
+
+      picked.sort_by! { |t| -(t.archived_at.try(&.to_unix) || 0_i64) }
+      picked
     end
 
     private def persist_message(
@@ -206,21 +333,21 @@ module Archive
       when NapCat::Segment::Reply
         expand_reply_segment(seg, group_id, forward_depth, reply_depth, archived_at)
       when NapCat::Segment::Record
-        StoredSegment::Unsupported.new("record", "[语音]")
+        StoredSegment::Unsupported.new("record", nil)
       else
-        StoredSegment::Unsupported.new(seg.type, "[#{seg.type}]")
+        StoredSegment::Unsupported.new(seg.type, nil)
       end
     end
 
     private def store_image_segment(seg : NapCat::Segment::Image) : StoredSegment
       url = seg.url.try(&.strip.presence)
       unless url
-        return StoredSegment::Unsupported.new("image", seg.summary.try(&.presence) || "[图片]")
+        return StoredSegment::Unsupported.new("image", seg.summary.try(&.presence))
       end
 
       store = resolved_asset_store
       unless store
-        return StoredSegment::Unsupported.new("image", seg.summary.try(&.presence) || "[图片]")
+        return StoredSegment::Unsupported.new("image", seg.summary.try(&.presence))
       end
 
       asset = store.store_image(
@@ -231,7 +358,7 @@ module Archive
       StoredSegment::Image.new(asset.sha256!, seg.summary.try(&.presence))
     rescue ex
       Log.warn(exception: ex) { "failed to store image segment (file=#{seg.file}, error=#{ex.message})" }
-      StoredSegment::Unsupported.new("image", seg.summary.try(&.presence) || "[图片]")
+      StoredSegment::Unsupported.new("image", seg.summary.try(&.presence))
     end
 
     private def expand_forward_segment(

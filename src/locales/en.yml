@@ -1,4 +1,39 @@
 en:
+  archive:
+    placeholders:
+      default_sender: "Member"
+      unknown_date: "Unknown date"
+      empty_message: "[Empty message]"
+      image: "[Image]"
+      audio: "[Audio]"
+      video: "[Video]"
+      forward: "[Chat history]"
+      forwarded_message: "[Forwarded messages]"
+      message: "[Message]"
+    headers:
+      inline_with_sender: "📜 #%{id} · %{date} · %{sender}"
+      inline_compact: "📜 #%{id} · %{date}"
+      thread_nickname: "Archive #%{id}"
+      nested_thread_nickname: "Archive #%{id} (%{date})"
+      forward_summary:
+        one: "📜 Archive #%{id} · %{date} · %{count} message"
+        other: "📜 Archive #%{id} · %{date} · %{count} messages"
+      random_batch_nickname: "🎲 Random Archives"
+      random_batch_summary:
+        one: "🎲 Picked %{count} random archive"
+        other: "🎲 Picked %{count} random archives"
+      quote_prefix: "↩️ Replying to %{sender}: %{preview}"
+    on_this_day:
+      nickname: "🕰️ On This Day"
+      single_exact: "🕰️ On This Day · %{years}y ago (%{date}) · %{sender}"
+      single_expanded: "🕰️ On This Day (±%{window}d) · %{years}y ago (%{date}) · %{sender}"
+      batch_exact:
+        one: "🕰️ On This Day (%{date}) · %{count} archive from past years"
+        other: "🕰️ On This Day (%{date}) · %{count} archives from past years"
+      batch_expanded:
+        one: "🕰️ On This Day (%{date} ±%{window}d) · no exact match, found %{count} nearby"
+        other: "🕰️ On This Day (%{date} ±%{window}d) · no exact match, found %{count} nearby"
+      item_header: "🕰️ %{years}y ago · #%{id} (%{date})"
   steam:
     status:
       playing: "🎮 %{player} is now playing %{game}"
@@ -201,3 +236,16 @@ en:
       invalid_count: "count must be an integer between 1 and %{max}"
       empty: "no archived threads in this group yet"
       empty_for_user: "no archived threads found for that member in this group"
+    thread_today:
+      usage: "/thread:today [MM-DD] [@user]"
+      description: "Recall archived threads from this day in past years"
+      details: "Looks up archives from past years on today's UTC+8 date (prioritizing one per year, up to 5), automatically expanding to ±3 or ±7 days if needed. Supports optional MM-DD and @user."
+      examples: |
+        /thread:today
+        /today
+        /otd 10-01
+        /today @user
+      invalid_args: "expected at most one MM-DD date and one @-mention"
+      invalid_date: "invalid date; use MM-DD or M/D (e.g. 10-01)"
+      empty: "no archived threads found from past years around this date (±7d)"
+      empty_for_user: "no archived threads found for that member from past years around this date (±7d)"

@@ -1,11 +1,11 @@
+require "./messages"
+
 module Archive
-  # Renders persisted `ArchiveThread` record(s) into outbound NapCat payloads:
-  # - Single plain/media message (no expanded forward sub-thread) -> inline mixed segments
-  # - Multi-message thread, expanded forward, or multi-thread batch -> native QQ forward card
+  # Renders persisted `ArchiveThread` record(s) into outbound NapCat payloads
+  # using I18n + ECR templates so all user-facing copy stays locale-aware.
   class Presenter
     MAX_RENDER_DEPTH        = 4
     FALLBACK_NODE_UIN       = "10000"
-    FALLBACK_USER_NAME      = "群友"
     DEFAULT_MAX_IMAGE_BYTES = 10_i64 * 1024 * 1024
 
     struct InlinePayload
@@ -39,6 +39,7 @@ module Archive
     def initialize(
       @s3 : S3::Client? = nil,
       @max_image_bytes : Int64 = DEFAULT_MAX_IMAGE_BYTES,
+      @location : Time::Location = Service::ASIA_SHANGHAI,
     )
     end
 
@@ -60,19 +61,84 @@ module Archive
       nodes = [] of NapCat::Segment::Node
       nodes << NapCat::Segment::Node.new(
         user_id: FALLBACK_NODE_UIN,
-        nickname: "🎲 随机入典",
-        content: [NapCat::Segment::Text.new("🎲 随机抽取 #{threads.size} 条入典记录")] of NapCat::Segment,
+        nickname: I18n.t("archive.headers.random_batch_nickname"),
+        content: [
+          NapCat::Segment::Text.new(I18n.t("archive.headers.random_batch_summary", count: threads.size)),
+        ] of NapCat::Segment,
       )
 
       threads.each do |thread|
-        nodes << build_batch_thread_node(thread, budget)
+        nodes << build_batch_thread_node(thread, budget, prefix_line: nil)
+      end
+
+      ForwardPayload.new(nodes)
+    end
+
+    def render_on_this_day(result : OnThisDayResult) : Payload
+      budget = ImageBudget.new(@max_image_bytes)
+      target_label = format_month_day(result.month, result.day)
+
+      if result.threads.size == 1
+        thread = result.threads.first
+        messages = thread.messages.order(:position).to_a
+        if !use_forward_card?(messages) && (msg = messages.first?)
+          banner = OnThisDayBannerMessage.new(
+            target_label: target_label,
+            window_days: result.window_days,
+            count: 1,
+            single_years_ago: years_ago(thread, result.reference_year),
+            single_date: format_date(thread.archived_at),
+            single_sender: display_sender(msg),
+          ).to_s.strip
+
+          segments = [NapCat::Segment::Text.new("#{banner}\n")] of NapCat::Segment
+          segments.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget))
+          return InlinePayload.new(segments)
+        end
+      end
+
+      banner = OnThisDayBannerMessage.new(
+        target_label: target_label,
+        window_days: result.window_days,
+        count: result.threads.size,
+      ).to_s.strip
+
+      nodes = [] of NapCat::Segment::Node
+      nodes << NapCat::Segment::Node.new(
+        user_id: FALLBACK_NODE_UIN,
+        nickname: I18n.t("archive.on_this_day.nickname"),
+        content: [NapCat::Segment::Text.new(banner)] of NapCat::Segment,
+      )
+
+      result.threads.each do |item|
+        prefix = I18n.t(
+          "archive.on_this_day.item_header",
+          years: years_ago(item, result.reference_year),
+          id: item.id!,
+          date: format_date(item.archived_at),
+        )
+        nodes << build_batch_thread_node(item, budget, prefix_line: prefix)
       end
 
       ForwardPayload.new(nodes)
     end
 
     def deliver(thread : ArchiveThread, group_id : String, napcat : NapCat::Client) : Int64
-      case payload = render(thread)
+      send_payload(render(thread), group_id, napcat)
+    end
+
+    def deliver_batch(threads : Array(ArchiveThread), group_id : String, napcat : NapCat::Client) : Int64
+      return deliver(threads.first, group_id, napcat) if threads.size == 1
+
+      send_payload(render_batch(threads), group_id, napcat)
+    end
+
+    def deliver_on_this_day(result : OnThisDayResult, group_id : String, napcat : NapCat::Client) : Int64
+      send_payload(render_on_this_day(result), group_id, napcat)
+    end
+
+    private def send_payload(payload : Payload, group_id : String, napcat : NapCat::Client) : Int64
+      case payload
       when InlinePayload
         napcat.send_group_msg(group_id, payload.segments)
       when ForwardPayload
@@ -80,13 +146,6 @@ module Archive
       else
         raise Error.new("Unexpected presenter payload")
       end
-    end
-
-    def deliver_batch(threads : Array(ArchiveThread), group_id : String, napcat : NapCat::Client) : Int64
-      return deliver(threads.first, group_id, napcat) if threads.size == 1
-
-      payload = render_batch(threads)
-      napcat.send_group_forward_msg(group_id, payload.nodes)
     end
 
     private def use_forward_card?(messages : Array(ArchiveMessage)) : Bool
@@ -117,7 +176,7 @@ module Archive
       nodes = [] of NapCat::Segment::Node
       nodes << NapCat::Segment::Node.new(
         user_id: FALLBACK_NODE_UIN,
-        nickname: "典 ##{thread.id!}",
+        nickname: I18n.t("archive.headers.thread_nickname", id: thread.id!),
         content: [NapCat::Segment::Text.new(forward_header(thread, messages.size))] of NapCat::Segment,
       )
 
@@ -131,24 +190,29 @@ module Archive
     private def build_batch_thread_node(
       thread : ArchiveThread,
       budget : ImageBudget,
+      *,
+      prefix_line : String?,
     ) : NapCat::Segment::Node
       messages = thread.messages.order(:position).to_a
+      date = format_date(thread.archived_at)
 
       if !use_forward_card?(messages) && (msg = messages.first?)
         uid = msg.sender_id.try(&.presence) || FALLBACK_NODE_UIN
-        content = [NapCat::Segment::Text.new("📜 ##{thread.id!} · #{format_date(thread.archived_at)}\n")] of NapCat::Segment
+        lead = prefix_line || I18n.t("archive.headers.inline_compact", id: thread.id!, date: date)
+        content = [NapCat::Segment::Text.new("#{lead}\n")] of NapCat::Segment
         content.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: true, budget: budget))
         return NapCat::Segment::Node.new(user_id: uid, nickname: display_sender(msg), content: content)
       end
 
       child_nodes = messages.map { |m| build_message_node(m, depth: 1, budget: budget).as(NapCat::Segment) }
       if child_nodes.empty?
-        child_nodes << NapCat::Segment::Text.new("[空消息]")
+        child_nodes << NapCat::Segment::Text.new(I18n.t("archive.placeholders.empty_message"))
       end
 
+      nickname = prefix_line || I18n.t("archive.headers.nested_thread_nickname", id: thread.id!, date: date)
       NapCat::Segment::Node.new(
         user_id: FALLBACK_NODE_UIN,
-        nickname: "典 ##{thread.id!} (#{format_date(thread.archived_at)})",
+        nickname: nickname,
         content: child_nodes,
       )
     end
@@ -162,7 +226,7 @@ module Archive
       nickname = display_sender(msg)
       content = render_message_segments(msg, depth: depth, allow_nested_nodes: true, budget: budget)
       if content.empty?
-        content << NapCat::Segment::Text.new("[空消息]")
+        content << NapCat::Segment::Text.new(I18n.t("archive.placeholders.empty_message"))
       end
 
       NapCat::Segment::Node.new(user_id: uid, nickname: nickname, content: content)
@@ -189,7 +253,7 @@ module Archive
         when StoredSegment::Image
           out << render_image(seg, budget)
         when StoredSegment::Audio
-          out << NapCat::Segment::Text.new("[语音]")
+          out << NapCat::Segment::Text.new(I18n.t("archive.placeholders.audio"))
         when StoredSegment::Reply
           if quote_text = render_reply_prefix(seg)
             out << NapCat::Segment::Text.new(quote_text)
@@ -197,7 +261,7 @@ module Archive
         when StoredSegment::Forward
           out.concat(render_forward(seg, depth: depth, allow_nested_nodes: allow_nested_nodes, budget: budget))
         when StoredSegment::Unsupported
-          out << NapCat::Segment::Text.new(seg.summary.try(&.presence) || "[#{seg.raw_type}]")
+          out << NapCat::Segment::Text.new(unsupported_label(seg))
         end
       end
 
@@ -232,7 +296,20 @@ module Archive
     end
 
     private def image_fallback(seg : StoredSegment::Image) : NapCat::Segment
-      NapCat::Segment::Text.new(seg.summary.try(&.presence) || "[图片]")
+      NapCat::Segment::Text.new(seg.summary.try(&.presence) || I18n.t("archive.placeholders.image"))
+    end
+
+    private def unsupported_label(seg : StoredSegment::Unsupported) : String
+      if summary = seg.summary.try(&.presence)
+        return summary
+      end
+
+      case seg.raw_type
+      when "image"  then I18n.t("archive.placeholders.image")
+      when "record" then I18n.t("archive.placeholders.audio")
+      when "video"  then I18n.t("archive.placeholders.video")
+      else               "[#{seg.raw_type}]"
+      end
     end
 
     private def render_reply_prefix(seg : StoredSegment::Reply) : String?
@@ -244,7 +321,7 @@ module Archive
 
       sender = display_sender(quoted)
       preview = summarize_message(quoted)
-      "↩️ 引用 #{sender}：#{preview}\n"
+      "#{I18n.t("archive.headers.quote_prefix", sender: sender, preview: preview)}\n"
     end
 
     private def render_forward(
@@ -256,14 +333,14 @@ module Archive
     ) : Array(NapCat::Segment)
       thread_id = seg.thread_id
       if !allow_nested_nodes || thread_id.nil? || depth >= MAX_RENDER_DEPTH
-        return [NapCat::Segment::Text.new("[聊天记录]")] of NapCat::Segment
+        return [NapCat::Segment::Text.new(I18n.t("archive.placeholders.forward"))] of NapCat::Segment
       end
 
       sub_thread = ArchiveThread.get(id: thread_id)
-      return [NapCat::Segment::Text.new("[聊天记录]")] of NapCat::Segment unless sub_thread
+      return [NapCat::Segment::Text.new(I18n.t("archive.placeholders.forward"))] of NapCat::Segment unless sub_thread
 
       children = sub_thread.messages.order(:position).to_a
-      return [NapCat::Segment::Text.new("[聊天记录]")] of NapCat::Segment if children.empty?
+      return [NapCat::Segment::Text.new(I18n.t("archive.placeholders.forward"))] of NapCat::Segment if children.empty?
 
       children.map { |child| build_message_node(child, depth: depth + 1, budget: budget).as(NapCat::Segment) }
     end
@@ -275,36 +352,50 @@ module Archive
 
       first = msg.segments!.items.first?
       case first
-      when StoredSegment::Forward     then "[转发消息]"
-      when StoredSegment::Image       then first.summary.try(&.presence) || "[图片]"
-      when StoredSegment::Audio       then "[语音]"
-      when StoredSegment::Unsupported then first.summary.try(&.presence) || "[#{first.raw_type}]"
-      else                                 "[消息]"
+      when StoredSegment::Forward     then I18n.t("archive.placeholders.forwarded_message")
+      when StoredSegment::Image       then first.summary.try(&.presence) || I18n.t("archive.placeholders.image")
+      when StoredSegment::Audio       then I18n.t("archive.placeholders.audio")
+      when StoredSegment::Unsupported then unsupported_label(first)
+      else                                 I18n.t("archive.placeholders.message")
       end
     end
 
     private def header_line(thread : ArchiveThread, msg : ArchiveMessage?) : String
       date = format_date(thread.archived_at)
-      sender = msg ? display_sender(msg) : nil
-      if sender
-        "📜 ##{thread.id!} · #{date} · #{sender}"
+      if msg
+        InlineHeaderMessage.new(thread.id!.to_i64, date, display_sender(msg)).to_s.strip
       else
-        "📜 ##{thread.id!} · #{date}"
+        I18n.t("archive.headers.inline_compact", id: thread.id!, date: date)
       end
     end
 
     private def forward_header(thread : ArchiveThread, count : Int32) : String
-      date = format_date(thread.archived_at)
-      "📜 典 ##{thread.id!} · #{date} · 共 #{count} 条消息"
+      I18n.t(
+        "archive.headers.forward_summary",
+        id: thread.id!,
+        date: format_date(thread.archived_at),
+        count: count,
+      )
     end
 
     private def format_date(time : Time?) : String
-      return "未知日期" unless time
-      time.to_utc.to_s("%Y-%m-%d")
+      return I18n.t("archive.placeholders.unknown_date") unless time
+      time.in(@location).to_s("%Y-%m-%d")
+    end
+
+    private def format_month_day(month : Int32, day : Int32) : String
+      sprintf("%02d-%02d", month, day)
+    end
+
+    private def years_ago(thread : ArchiveThread, reference_year : Int32) : Int32
+      archived = thread.archived_at
+      return 1 unless archived
+
+      Math.max(1, reference_year - archived.in(@location).year)
     end
 
     private def display_sender(msg : ArchiveMessage) : String
-      msg.sender_name.try(&.presence) || msg.sender_id.try(&.presence) || FALLBACK_USER_NAME
+      msg.sender_name.try(&.presence) || msg.sender_id.try(&.presence) || I18n.t("archive.placeholders.default_sender")
     end
 
     private def resolved_s3_client : S3::Client?
