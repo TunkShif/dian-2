@@ -264,9 +264,26 @@ describe Archive::Service do
         segments: StoredSegmentList.new([StoredSegment::Image.new("deadbeef", "[图片]")] of StoredSegment),
       )
 
+      # Also verify Python-style spaced JSON (`"type": "image"`) from legacy imports
+      t_spaced = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 4))
+      spaced_msg = ArchiveMessage.create!(
+        thread: t_spaced,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("placeholder")] of StoredSegment),
+      )
+      Marten::DB::Connection.default.open do |db|
+        db.exec(
+          "UPDATE messages SET segments = ? WHERE id = ?",
+          %({"items": [{"type": "image", "asset_id": "cafebabe", "summary": "[图片]"}]}),
+          spaced_msg.id!.to_i64,
+        )
+      end
+
       service = Archive::Service.new(napcat: FakeNapCatClient.new)
       picked = service.random_threads("100", 5, only_with_images: true)
-      picked.map(&.id).should eq([t_img.id])
+      picked.map(&.id!.to_i64).sort.should eq([t_img.id!.to_i64, t_spaced.id!.to_i64].sort)
     end
   end
 

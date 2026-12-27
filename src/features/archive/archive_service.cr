@@ -321,8 +321,12 @@ module Archive
     end
 
     private def image_thread_ids(group_id : String, sender_id : String?) : Array(Int64)
-      clauses = ["t.group_id = ?", "t.kind = ?", "m.segments LIKE ?"]
-      params = [group_id, "Archive", "%\"type\":\"image\"%"] of ::DB::Any
+      clauses = [
+        "t.group_id = ?",
+        "t.kind = ?",
+        "EXISTS (SELECT 1 FROM json_each(m.segments, '$.items') WHERE json_extract(value, '$.type') = 'image')",
+      ]
+      params = [group_id, "Archive"] of ::DB::Any
 
       if sender_id
         clauses << "m.sender_id = ?"
