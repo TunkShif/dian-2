@@ -97,10 +97,12 @@ module Dian
       @@thread_append = thread_append
       @@thread_quiz = thread_quiz
 
+      pending_transactions = [thread_append] of Bot::PendingTransaction
+
       commands = [
         Bot::Commands::Help.new,
-        Bot::Commands::Confirm.new,
-        Bot::Commands::Cancel.new,
+        Bot::Commands::Confirm.new(transactions: pending_transactions),
+        Bot::Commands::Cancel.new(transactions: pending_transactions),
         Bot::Commands::ThreadSave.new(service: archive_service),
         Bot::Commands::ThreadRandom.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::ThreadPic.new(service: archive_service, presenter: archive_presenter),

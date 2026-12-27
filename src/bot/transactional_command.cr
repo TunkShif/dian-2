@@ -3,12 +3,20 @@ require "./context"
 require "./transaction_store"
 
 module Bot
+  # Non-generic interface allowing shared `/confirm` (`/y`) and `/cancel` (`/n`)
+  # commands to commit or cancel pending transactional sessions.
+  module PendingTransaction
+    abstract def try_commit(ctx : Context) : Bool
+    abstract def try_cancel(ctx : Context) : Bool
+  end
+
   # Base class for multi-turn transactional commands (stage -> commit / cancel).
   #
   # Exposes its stage, commit, and optional cancel steps as standard
   # `Bot::Command` instances so `Bot::Router` and `Bot::Dispatcher` handle them
   # uniformly alongside single-shot commands.
   abstract class TransactionalCommand(Scope, Entry)
+    include PendingTransaction
     DEFAULT_TIMEOUT = 5.minutes
 
     @store : TransactionStore(Scope, Entry)
@@ -159,30 +167,36 @@ module Bot
       end
     end
 
-    # :nodoc:
-    def handle_commit(ctx : Context) : Nil
+    def try_commit(ctx : Context) : Bool
       target_scope = scope(ctx)
       entries = @store.take(target_scope)
-
-      if entries.nil? || entries.empty?
-        ctx.reply(I18n.t("bot.transaction.nothing_to_commit"))
-        return
-      end
+      return false if entries.nil? || entries.empty?
 
       commit(target_scope, entries, CommitReason::Manual, ctx.group_id, ctx.napcat)
+      true
+    end
+
+    def try_cancel(ctx : Context) : Bool
+      target_scope = scope(ctx)
+      entries = @store.take(target_scope)
+      return false if entries.nil? || entries.empty?
+
+      on_cancel(ctx, entries)
+      true
+    end
+
+    # :nodoc:
+    def handle_commit(ctx : Context) : Nil
+      unless try_commit(ctx)
+        ctx.reply(I18n.t("bot.transaction.nothing_to_commit"))
+      end
     end
 
     # :nodoc:
     def handle_cancel(ctx : Context) : Nil
-      target_scope = scope(ctx)
-      entries = @store.take(target_scope)
-
-      if entries.nil? || entries.empty?
+      unless try_cancel(ctx)
         ctx.reply(I18n.t("bot.transaction.nothing_to_cancel"))
-        return
       end
-
-      on_cancel(ctx, entries)
     end
 
     private class StageCommand(S, E) < Command

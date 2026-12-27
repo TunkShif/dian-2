@@ -121,6 +121,56 @@ describe "Archive bot commands" do
     end
   end
 
+  it "commits and cancels /ssj staged messages via shared /y and /n commands" do
+    napcat = FakeNapCatClient.new
+    napcat.add_message(
+      NapCat::Message.new(
+        message_id: 301_i64,
+        group_id: 100_i64,
+        user_id: 20_i64,
+        sender: NapCat::Sender.new(user_id: 20_i64, nickname: "Bob"),
+        segments: [NapCat::Segment::Text.new("用 /y 提交")] of NapCat::Segment,
+      )
+    )
+    napcat.add_message(
+      NapCat::Message.new(
+        message_id: 302_i64,
+        group_id: 100_i64,
+        user_id: 20_i64,
+        sender: NapCat::Sender.new(user_id: 20_i64, nickname: "Bob"),
+        segments: [NapCat::Segment::Text.new("用 /n 取消")] of NapCat::Segment,
+      )
+    )
+
+    service = Archive::Service.new(napcat: napcat)
+    tx = Bot::Commands::ThreadAppend.new(service: service, timeout: 5.seconds)
+    pending = [tx] of Bot::PendingTransaction
+    cmds = [
+      Bot::Commands::Confirm.new(transactions: pending),
+      Bot::Commands::Cancel.new(transactions: pending),
+    ] of Bot::Command
+    cmds.concat(tx.commands)
+
+    router = Bot::Router.new(cmds)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    begin
+      I18n.with_locale(:zh) do
+        dispatcher.dispatch(reply_cmd("/ssj", "301")).should be_true
+        dispatcher.dispatch(reply_cmd("/y", nil)).should be_true
+        napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should eq("✅ 已入典（共 1 条消息）")
+        ArchiveThread.all.count.should eq(1)
+
+        dispatcher.dispatch(reply_cmd("/ssj", "302")).should be_true
+        dispatcher.dispatch(reply_cmd("/n", nil)).should be_true
+        napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("已取消")
+        ArchiveThread.all.count.should eq(1)
+      end
+    ensure
+      tx.stop
+    end
+  end
+
   it "returns a random thread for the current group and supports @user filtering via /dian and /lucky" do
     napcat = FakeNapCatClient.new
     service = Archive::Service.new(napcat: napcat)
