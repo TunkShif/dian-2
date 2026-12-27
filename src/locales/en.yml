@@ -14,7 +14,6 @@ en:
       inline_with_sender: "📜 #%{id} · %{date} · %{sender}"
       inline_compact: "📜 #%{id} · %{date}"
       thread_nickname: "Archive #%{id}"
-      nested_thread_nickname: "Archive #%{id} (%{date})"
       forward_summary:
         one: "📜 Archive #%{id} · %{date} · %{count} message"
         other: "📜 Archive #%{id} · %{date} · %{count} messages"
@@ -33,7 +32,7 @@ en:
       batch_expanded:
         one: "🕰️ On This Day (%{date} ±%{window}d) · no exact match, found %{count} nearby"
         other: "🕰️ On This Day (%{date} ±%{window}d) · no exact match, found %{count} nearby"
-      item_header: "🕰️ %{years}y ago · #%{id} (%{date})"
+      years_ago_suffix: " · %{years}y ago"
   steam:
     status:
       playing: "🎮 %{player} is now playing %{game}"

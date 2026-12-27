@@ -14,7 +14,6 @@ zh:
       inline_with_sender: "📜 #%{id} · %{date} · %{sender}"
       inline_compact: "📜 #%{id} · %{date}"
       thread_nickname: "典 #%{id}"
-      nested_thread_nickname: "典 #%{id} (%{date})"
       forward_summary:
         one: "📜 典 #%{id} · %{date} · 共 %{count} 条消息"
         other: "📜 典 #%{id} · %{date} · 共 %{count} 条消息"
@@ -33,7 +32,7 @@ zh:
       batch_expanded:
         one: "🕰️ 历史上的今天（%{date} ±%{window}天）· 当天无记录，已扩大范围找到 %{count} 条"
         other: "🕰️ 历史上的今天（%{date} ±%{window}天）· 当天无记录，已扩大范围找到 %{count} 条"
-      item_header: "🕰️ %{years} 年前 · #%{id} (%{date})"
+      years_ago_suffix: " · %{years} 年前"
   steam:
     status:
       playing: "🎮 %{player} 正在游玩 %{game}"

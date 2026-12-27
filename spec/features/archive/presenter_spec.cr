@@ -209,13 +209,46 @@ describe Archive::Presenter do
     nodes = sent.segments.map(&.as(NapCat::Segment::Node))
     nodes.size.should eq(3)
     nodes[0].content.first.as(NapCat::Segment::Text).text.should contain("随机抽取 2 条")
-    # Thread 1: single message node with base64 image
+    # Thread 1: single message node with base64 image and no id/date prefix inside bubble
     nodes[1].nickname.should eq("Alice")
-    nodes[1].content[1].as(NapCat::Segment::Image).file.should start_with("base64://")
+    nodes[1].content.size.should eq(1)
+    nodes[1].content[0].as(NapCat::Segment::Image).file.should start_with("base64://")
     # Thread 2: multi-message nested node where second image exceeded byte budget
     nested_children = nodes[2].content.map(&.as(NapCat::Segment::Node))
     nested_children.size.should eq(2)
     nested_children[1].content.first.as(NapCat::Segment::Text).text.should eq("[图2]")
+  end
+
+  it "places years-ago suffix in nickname and omits id/date prefix in multi-thread on_this_day cards" do
+    t1 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2024, 12, 27, 4, 0, 0))
+    ArchiveMessage.create!(
+      thread: t1,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("两年前的话")] of StoredSegment),
+      plain_text: "两年前的话",
+    )
+    t2 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2025, 12, 27, 4, 0, 0))
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 0,
+      sender_id: "102",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("一年前的话")] of StoredSegment),
+      plain_text: "一年前的话",
+    )
+
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    result = Archive::OnThisDayResult.new([t1, t2], 12, 27, 0, 2026)
+
+    payload = presenter.render_on_this_day(result).as(Archive::Presenter::ForwardPayload)
+    payload.nodes.size.should eq(3)
+    payload.nodes[1].nickname.should eq("Alice · 2 年前")
+    payload.nodes[1].content.size.should eq(1)
+    payload.nodes[1].content[0].as(NapCat::Segment::Text).text.should eq("两年前的话")
+    payload.nodes[2].nickname.should eq("Bob · 1 年前")
+    payload.nodes[2].content[0].as(NapCat::Segment::Text).text.should eq("一年前的话")
   end
 
   it "renders localized English output and on_this_day banners without hardcoded Chinese" do

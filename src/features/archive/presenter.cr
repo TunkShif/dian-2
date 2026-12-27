@@ -68,7 +68,7 @@ module Archive
       )
 
       threads.each do |thread|
-        nodes << build_batch_thread_node(thread, budget, prefix_line: nil)
+        nodes << build_batch_thread_node(thread, budget, nickname_suffix: nil)
       end
 
       ForwardPayload.new(nodes)
@@ -111,13 +111,11 @@ module Archive
       )
 
       result.threads.each do |item|
-        prefix = I18n.t(
-          "archive.on_this_day.item_header",
+        suffix = I18n.t(
+          "archive.on_this_day.years_ago_suffix",
           years: years_ago(item, result.reference_year),
-          id: item.id!,
-          date: format_date(item.archived_at),
         )
-        nodes << build_batch_thread_node(item, budget, prefix_line: prefix)
+        nodes << build_batch_thread_node(item, budget, nickname_suffix: suffix)
       end
 
       ForwardPayload.new(nodes)
@@ -191,17 +189,19 @@ module Archive
       thread : ArchiveThread,
       budget : ImageBudget,
       *,
-      prefix_line : String?,
+      nickname_suffix : String?,
     ) : NapCat::Segment::Node
       messages = thread.messages.order(:position).to_a
-      date = format_date(thread.archived_at)
 
       if !use_forward_card?(messages) && (msg = messages.first?)
         uid = msg.sender_id.try(&.presence) || FALLBACK_NODE_UIN
-        lead = prefix_line || I18n.t("archive.headers.inline_compact", id: thread.id!, date: date)
-        content = [NapCat::Segment::Text.new("#{lead}\n")] of NapCat::Segment
-        content.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: true, budget: budget))
-        return NapCat::Segment::Node.new(user_id: uid, nickname: display_sender(msg), content: content)
+        content = render_message_segments(msg, depth: 0, allow_nested_nodes: true, budget: budget)
+        if content.empty?
+          content << NapCat::Segment::Text.new(I18n.t("archive.placeholders.empty_message"))
+        end
+        sender = display_sender(msg)
+        nickname = nickname_suffix ? "#{sender}#{nickname_suffix}" : sender
+        return NapCat::Segment::Node.new(user_id: uid, nickname: nickname, content: content)
       end
 
       child_nodes = messages.map { |m| build_message_node(m, depth: 1, budget: budget).as(NapCat::Segment) }
@@ -209,7 +209,8 @@ module Archive
         child_nodes << NapCat::Segment::Text.new(I18n.t("archive.placeholders.empty_message"))
       end
 
-      nickname = prefix_line || I18n.t("archive.headers.nested_thread_nickname", id: thread.id!, date: date)
+      base_nickname = I18n.t("archive.headers.thread_nickname", id: thread.id!)
+      nickname = nickname_suffix ? "#{base_nickname}#{nickname_suffix}" : base_nickname
       NapCat::Segment::Node.new(
         user_id: FALLBACK_NODE_UIN,
         nickname: nickname,
