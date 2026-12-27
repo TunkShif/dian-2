@@ -48,6 +48,7 @@ en:
       detail_confirmable: "🔄 Confirmation required: review the preview card, then send /confirm (/y) to apply or /cancel (/n) to abort (expires after 2 min)."
       detail_paired: "🔄 Paired commands: %{commands}"
       categories:
+        archive: "📚 Archive"
         steam: "🎮 Steam"
         group: "⚙️ Group"
         general: "📋 General"
@@ -167,3 +168,23 @@ en:
         status: "Game status alerts (status)"
         achievements: "Achievement alerts (achievements)"
         daily: "Daily summary (daily)"
+    thread_save:
+      usage: "/thread:save"
+      description: "Reply to a message to archive it as a thread"
+      details: "Reply to any group message with /thread:save (/sj, /rd) to archive it, persisting images and expanding forwarded/quoted context."
+      examples: |
+        [reply] /thread:save
+        [reply] /sj
+      saved: "✅ Archived"
+      duplicate: "This message is already being archived by another user"
+      fetch_failed: "Could not fetch the replied message"
+    thread_append:
+      stage_usage: "/thread:append"
+      stage_description: "Stage a replied message to archive multiple messages as one thread"
+      commit_usage: "/thread:done"
+      commit_description: "Commit staged messages into a single archived thread"
+      cancel_usage: "/thread:cancel"
+      cancel_description: "Discard currently staged messages"
+      saved:
+        one: "✅ Archived %{count} message"
+        other: "✅ Archived %{count} messages"

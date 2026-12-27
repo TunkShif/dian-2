@@ -8,6 +8,7 @@ module Dian
     @@achievement_poller : SteamWatcher::AchievementPoller? = nil
     @@event_stream : NapCat::EventStream? = nil
     @@dispatcher : Bot::Dispatcher? = nil
+    @@thread_append : Bot::Commands::ThreadAppend? = nil
 
     def self.start(
       steam : Steam::Client = Dian.steam_client,
@@ -62,12 +63,14 @@ module Dian
       Log.info { "stopping background workers" }
       @@event_stream.try(&.stop)
       @@dispatcher.try(&.stop)
+      @@thread_append.try(&.stop)
       @@status_poller.try(&.stop)
       @@achievement_poller.try(&.stop)
       @@status_channel.close
       @@achievement_channel.close
       @@event_stream = nil
       @@dispatcher = nil
+      @@thread_append = nil
       @@status_poller = nil
       @@achievement_poller = nil
     end
@@ -84,16 +87,24 @@ module Dian
         return
       end
 
-      router = Bot::Router.new([
+      archive_service = Archive::Service.new(napcat: napcat)
+      thread_append = Bot::Commands::ThreadAppend.new(service: archive_service)
+      @@thread_append = thread_append
+
+      commands = [
         Bot::Commands::Help.new,
         Bot::Commands::Confirm.new,
         Bot::Commands::Cancel.new,
+        Bot::Commands::ThreadSave.new(service: archive_service),
         Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
         Bot::Commands::SteamBind.new(steam: steam),
         Bot::Commands::SteamUnbind.new,
         Bot::Commands::SteamList.new,
         Bot::Commands::Notify.new,
-      ] of Bot::Command)
+      ] of Bot::Command
+      commands.concat(thread_append.commands)
+
+      router = Bot::Router.new(commands)
 
       dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
       @@dispatcher = dispatcher

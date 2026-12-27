@@ -13,6 +13,7 @@ class FakeNapCatClient
   getter groups = {} of String => NapCat::Group
   getter members = {} of {String, String} => NapCat::GroupMember
   getter messages = {} of String => NapCat::Message
+  getter forward_messages = {} of String => Array(NapCat::Message)
 
   @next_message_id : Int64 = 1000_i64
 
@@ -41,6 +42,11 @@ class FakeNapCatClient
 
   def add_message(message : NapCat::Message) : self
     @messages[message.message_id.to_s] = message
+    self
+  end
+
+  def add_forward_messages(forward_id : String, messages : Array(NapCat::Message)) : self
+    @forward_messages[forward_id] = messages
     self
   end
 
@@ -79,6 +85,12 @@ class FakeNapCatClient
   def get_msg(message_id : Int64 | String) : NapCat::Message
     @messages.fetch(message_id.to_s) do
       raise NapCat::APIError.new("get_msg", 1200, "Message #{message_id} not found")
+    end
+  end
+
+  def get_forward_msg(message_id : String) : Array(NapCat::Message)
+    @forward_messages.fetch(message_id) do
+      raise NapCat::APIError.new("get_forward_msg", 200, "Forward #{message_id} not found")
     end
   end
 

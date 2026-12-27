@@ -33,6 +33,18 @@ module NapCat
           sub_type: data["sub_type"]?.try(&.as_i?),
           file_size: data["file_size"]?.try(&.as_s?),
         )
+      when "face"
+        Face.new(stringify_any(data["id"]?))
+      when "forward"
+        Forward.new(
+          id: stringify_any(data["id"]?),
+          content: data["content"]?.try(&.as_a?),
+        )
+      when "record"
+        Record.new(
+          file: data["file"]?.try(&.as_s?) || "",
+          url: data["url"]?.try(&.as_s?),
+        )
       else
         Unknown.new(seg_type, data)
       end
@@ -142,6 +154,75 @@ module NapCat
 
       def type : String
         "image"
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", type
+          json.field "data" do
+            json.object do
+              json.field "file", @file
+            end
+          end
+        end
+      end
+    end
+
+    struct Face < Segment
+      getter id : String
+
+      def initialize(id : Int64 | Int32 | String)
+        @id = id.to_s
+      end
+
+      def type : String
+        "face"
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", type
+          json.field "data" do
+            json.object do
+              json.field "id", @id
+            end
+          end
+        end
+      end
+    end
+
+    struct Forward < Segment
+      getter id : String
+      getter content : Array(JSON::Any)?
+
+      def initialize(@id : String, @content : Array(JSON::Any)? = nil)
+      end
+
+      def type : String
+        "forward"
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", type
+          json.field "data" do
+            json.object do
+              json.field "id", @id
+            end
+          end
+        end
+      end
+    end
+
+    struct Record < Segment
+      getter file : String
+      getter url : String?
+
+      def initialize(@file : String, @url : String? = nil)
+      end
+
+      def type : String
+        "record"
       end
 
       def to_json(json : JSON::Builder) : Nil

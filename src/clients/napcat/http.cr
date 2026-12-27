@@ -85,8 +85,18 @@ module NapCat
       })
     end
 
+    # :nodoc:
+    struct ForwardMsgData
+      include JSON::Serializable
+      getter messages : Array(Message) = [] of Message
+    end
+
     def get_msg(message_id : Int64 | String) : Message
       call(Message, "get_msg", {message_id: message_id})
+    end
+
+    def get_forward_msg(message_id : String) : Array(Message)
+      call(ForwardMsgData, "get_forward_msg", {message_id: message_id}).messages
     end
 
     private def call(type : T.class, action : String, params) : T forall T
