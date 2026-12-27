@@ -7,10 +7,10 @@ module Bot
       command "notify"
       category "group"
       require_role :admin
-      usage_key "bot.notify.usage"
-      description_key "bot.notify.description"
-      details_key "bot.notify.details"
-      examples_key "bot.notify.examples"
+      usage I18n.t("bot.notify.usage")
+      description I18n.t("bot.notify.description")
+      details I18n.t("bot.notify.details")
+      examples I18n.t("bot.notify.examples")
 
       def call(ctx : Context) : Nil
         tokens = ctx.arg_tokens.map(&.downcase)

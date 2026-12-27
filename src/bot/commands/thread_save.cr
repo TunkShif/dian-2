@@ -4,10 +4,10 @@ module Bot
       command "thread:save", aliases: ["sj", "rd"]
       category "archive"
       reply_required true
-      usage_key "bot.thread_save.usage"
-      description_key "bot.thread_save.description"
-      details_key "bot.thread_save.details"
-      examples_key "bot.thread_save.examples"
+      usage I18n.t("bot.thread_save.usage")
+      description I18n.t("bot.thread_save.description")
+      details I18n.t("bot.thread_save.details")
+      examples I18n.t("bot.thread_save.examples")
 
       def initialize(@service : Archive::Service = Archive::Service.new)
       end

@@ -20,10 +20,10 @@ module Bot
 
       command "help", aliases: ["h"]
       category "general"
-      usage_key "bot.help.usage"
-      description_key "bot.help.description"
-      details_key "bot.help.details"
-      examples_key "bot.help.examples"
+      usage I18n.t("bot.help.usage")
+      description I18n.t("bot.help.description")
+      details I18n.t("bot.help.details")
+      examples I18n.t("bot.help.examples")
 
       def initialize(@page_size : Int32 = DEFAULT_PAGE_SIZE)
       end

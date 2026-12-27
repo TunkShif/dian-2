@@ -7,10 +7,10 @@ module Bot
       command "steam:bind"
       category "steam"
       confirmable true
-      usage_key "bot.steam_bind.usage"
-      description_key "bot.steam_bind.description"
-      details_key "bot.steam_bind.details"
-      examples_key "bot.steam_bind.examples"
+      usage I18n.t("bot.steam_bind.usage")
+      description I18n.t("bot.steam_bind.description")
+      details I18n.t("bot.steam_bind.details")
+      examples I18n.t("bot.steam_bind.examples")
 
       def initialize(@steam : Steam::Client = Dian.steam_client)
       end

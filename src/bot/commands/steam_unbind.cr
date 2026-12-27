@@ -8,10 +8,10 @@ module Bot
       category "steam"
       require_role :admin
       confirmable true
-      usage_key "bot.steam_unbind.usage"
-      description_key "bot.steam_unbind.description"
-      details_key "bot.steam_unbind.details"
-      examples_key "bot.steam_unbind.examples"
+      usage I18n.t("bot.steam_unbind.usage")
+      description I18n.t("bot.steam_unbind.description")
+      details I18n.t("bot.steam_unbind.details")
+      examples I18n.t("bot.steam_unbind.examples")
 
       def call(ctx : Context) : Nil
         target_qq = ctx.first_mention

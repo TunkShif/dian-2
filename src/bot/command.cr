@@ -32,33 +32,28 @@ module Bot
       end
     end
 
-    macro usage(text)
+    macro usage(value)
       def usage : String
-        {{ text }}
+        {{ value }}
       end
     end
 
-    macro usage_key(key)
-      def usage : String
-        I18n.t({{ key }})
-      end
-    end
-
-    macro description_key(key)
+    macro description(value)
       def description : String?
-        I18n.t({{ key }})
+        {{ value }}
       end
     end
 
-    macro details_key(key)
+    macro details(value)
       def details : String?
-        I18n.t({{ key }})
+        {{ value }}
       end
     end
 
-    macro examples_key(key)
+    macro examples(value)
       def examples : Array(String)
-        I18n.t({{ key }}).lines.map(&.strip).reject(&.empty?)
+        val = {{ value }}
+        val.is_a?(String) ? val.lines.map(&.strip).reject(&.empty?) : val
       end
     end
 

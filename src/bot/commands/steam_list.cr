@@ -7,7 +7,7 @@ module Bot
       command "steam:list", aliases: ["steam:players"]
       category "steam"
       usage "/steam:list"
-      description_key "bot.steam_list.description"
+      description I18n.t("bot.steam_list.description")
 
       def call(ctx : Context) : Nil
         members_by_qq = ctx.napcat.group_member_list(ctx.group_id).index_by(&.user_id.to_s)

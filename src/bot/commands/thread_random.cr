@@ -4,10 +4,10 @@ module Bot
       command "thread:random", aliases: ["dian", "lucky"]
       category "archive"
       throttle 5.seconds
-      usage_key "bot.thread_random.usage"
-      description_key "bot.thread_random.description"
-      details_key "bot.thread_random.details"
-      examples_key "bot.thread_random.examples"
+      usage I18n.t("bot.thread_random.usage")
+      description I18n.t("bot.thread_random.description")
+      details I18n.t("bot.thread_random.details")
+      examples I18n.t("bot.thread_random.examples")
 
       def initialize(
         @service : Archive::Service = Archive::Service.new,

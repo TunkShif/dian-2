@@ -7,7 +7,7 @@ module Bot
       command "cancel", aliases: ["n"]
       category "general"
       usage "/cancel"
-      description_key "bot.confirm.cancel_description"
+      description I18n.t("bot.confirm.cancel_description")
 
       def call(ctx : Context) : Nil
         if pending = ctx.confirmations.cancel(ctx)

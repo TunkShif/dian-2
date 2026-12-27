@@ -6,10 +6,10 @@ module Bot
     class SteamStatus < Command
       command "steam:status", aliases: ["zgsm"]
       category "steam"
-      usage_key "bot.steam_status.usage"
-      description_key "bot.steam_status.description"
-      details_key "bot.steam_status.details"
-      examples_key "bot.steam_status.examples"
+      usage I18n.t("bot.steam_status.usage")
+      description I18n.t("bot.steam_status.description")
+      details I18n.t("bot.steam_status.details")
+      examples I18n.t("bot.steam_status.examples")
       throttle 10.seconds
 
       def initialize(
