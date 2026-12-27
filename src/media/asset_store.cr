@@ -144,6 +144,75 @@ module Media
       end
     end
 
+    def find_by_fingerprint(filename : String?, file_size : String?) : MediaAsset?
+      fingerprint = build_fingerprint(filename, file_size)
+      return nil unless fingerprint
+
+      MediaAsset.get(source_fingerprint: fingerprint)
+    end
+
+    def store_audio(
+      url : String,
+      *,
+      filename : String? = nil,
+      file_size : String? = nil,
+      duration_ms : Int32? = nil,
+    ) : MediaAsset
+      fingerprint = build_fingerprint(filename, file_size)
+      if fingerprint && (existing = MediaAsset.get(source_fingerprint: fingerprint))
+        return existing
+      end
+
+      bytes, content_type_hint = @downloader.download(url)
+      store_audio_bytes(
+        bytes,
+        content_type_hint: content_type_hint,
+        source_fingerprint: fingerprint,
+        original_url: url,
+        duration_ms: duration_ms,
+      )
+    end
+
+    def store_audio_bytes(
+      bytes : Bytes,
+      *,
+      content_type_hint : String? = nil,
+      source_fingerprint : String? = nil,
+      original_url : String? = nil,
+      duration_ms : Int32? = nil,
+    ) : MediaAsset
+      sha256 = Digest::SHA256.hexdigest(bytes)
+      if existing = MediaAsset.get(sha256: sha256)
+        backfill_fingerprint(existing, source_fingerprint)
+        return existing
+      end
+
+      content_type = Sniff.detect_mime(bytes, fallback: content_type_hint)
+      ext = Sniff.extension_for(content_type)
+      s3_key = "audio/#{sha256}#{ext}"
+
+      @s3.put_object(s3_key, bytes, content_type)
+
+      begin
+        MediaAsset.create!(
+          sha256: sha256,
+          source_fingerprint: source_fingerprint,
+          kind: MediaAsset::Kind::Audio,
+          s3_key: s3_key,
+          content_type: content_type,
+          byte_size: bytes.size.to_i64,
+          duration_ms: duration_ms,
+          original_url: original_url,
+        )
+      rescue ex : SQLite3::Exception
+        if existing = MediaAsset.get(sha256: sha256)
+          existing
+        else
+          raise ex
+        end
+      end
+    end
+
     private def build_fingerprint(filename : String?, file_size : String?) : String?
       return nil unless filename && file_size
       return nil if filename.strip.empty? || file_size.strip.empty?

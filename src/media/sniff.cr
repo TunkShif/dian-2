@@ -1,11 +1,16 @@
 module Media
-  # Pure magic-byte MIME and image dimension sniffer (PNG, JPEG, GIF, WebP).
+  # Pure magic-byte MIME and image dimension sniffer (PNG, JPEG, GIF, WebP, MP3, OGG, AMR, WAV, SILK).
   module Sniff
     def self.detect_mime(bytes : Bytes, fallback : String? = nil) : String
       return "image/png" if png?(bytes)
       return "image/jpeg" if jpeg?(bytes)
       return "image/gif" if gif?(bytes)
       return "image/webp" if webp?(bytes)
+      return "audio/mpeg" if mp3?(bytes)
+      return "audio/ogg" if ogg?(bytes)
+      return "audio/amr" if amr?(bytes)
+      return "audio/wav" if wav?(bytes)
+      return "audio/silk" if silk?(bytes)
 
       normalize_mime(fallback) || "application/octet-stream"
     end
@@ -28,6 +33,8 @@ module Media
       when "audio/ogg"  then ".ogg"
       when "audio/mpeg" then ".mp3"
       when "audio/amr"  then ".amr"
+      when "audio/wav"  then ".wav"
+      when "audio/silk" then ".silk"
       else                   ""
       end
     end
@@ -59,6 +66,31 @@ module Media
       b.size >= 12 &&
         b[0] == 'R'.ord && b[1] == 'I'.ord && b[2] == 'F'.ord && b[3] == 'F'.ord &&
         b[8] == 'W'.ord && b[9] == 'E'.ord && b[10] == 'B'.ord && b[11] == 'P'.ord
+    end
+
+    private def self.mp3?(b : Bytes) : Bool
+      return true if b.size >= 3 && b[0] == 'I'.ord && b[1] == 'D'.ord && b[2] == '3'.ord
+      b.size >= 2 && b[0] == 0xFF_u8 && b[1].in?({0xFB_u8, 0xF3_u8, 0xF2_u8})
+    end
+
+    private def self.ogg?(b : Bytes) : Bool
+      b.size >= 4 && b[0] == 'O'.ord && b[1] == 'g'.ord && b[2] == 'g'.ord && b[3] == 'S'.ord
+    end
+
+    private def self.amr?(b : Bytes) : Bool
+      b.size >= 5 &&
+        b[0] == '#'.ord && b[1] == '!'.ord && b[2] == 'A'.ord && b[3] == 'M'.ord && b[4] == 'R'.ord
+    end
+
+    private def self.wav?(b : Bytes) : Bool
+      b.size >= 12 &&
+        b[0] == 'R'.ord && b[1] == 'I'.ord && b[2] == 'F'.ord && b[3] == 'F'.ord &&
+        b[8] == 'W'.ord && b[9] == 'A'.ord && b[10] == 'V'.ord && b[11] == 'E'.ord
+    end
+
+    private def self.silk?(b : Bytes) : Bool
+      return true if b.size >= 10 && b[0] == 0x02_u8 && String.new(b[1, 9]) == "#!SILK_V3"
+      b.size >= 9 && String.new(b[0, 9]) == "#!SILK_V3"
     end
 
     private def self.png_dimensions(b : Bytes) : Tuple(Int32, Int32)?

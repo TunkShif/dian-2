@@ -367,4 +367,57 @@ describe Archive::Service do
       q.answer.sender_name.should eq("Alice")
     end
   end
+
+  describe "audio archiving" do
+    it "archives voice records via get_record (MP3) into S3 and falls back to URL (AMR)" do
+      mp3_bytes = Bytes['I'.ord.to_u8, 'D'.ord.to_u8, '3'.ord.to_u8, 0x04_u8, 0x00_u8, 0x01_u8]
+      amr_bytes = "#!AMR\n\x0c\x52\xca".to_slice
+
+      napcat = FakeNapCatClient.new
+      napcat.add_record("voice1.amr", mp3_bytes)
+      napcat.add_message(
+        NapCat::Message.new(
+          message_id: 901_i64,
+          group_id: 100_i64,
+          user_id: 101_i64,
+          sender: NapCat::Sender.new(user_id: 101_i64, nickname: "Alice"),
+          segments: [
+            NapCat::Segment::Record.new(file: "voice1.amr", url: "https://example.invalid/v1.amr", file_size: "4051"),
+          ] of NapCat::Segment,
+        )
+      )
+      napcat.add_message(
+        NapCat::Message.new(
+          message_id: 902_i64,
+          group_id: 100_i64,
+          user_id: 102_i64,
+          sender: NapCat::Sender.new(user_id: 102_i64, nickname: "Bob"),
+          segments: [
+            NapCat::Segment::Record.new(file: "voice2.amr", url: "https://example.invalid/v2.amr", file_size: "1630"),
+          ] of NapCat::Segment,
+        )
+      )
+
+      s3 = FakeS3Client.new
+      downloader = ArchiveFakeDownloader.new.register("https://example.invalid/v2.amr", amr_bytes)
+      store = Media::AssetStore.new(s3: s3, downloader: downloader)
+      service = Archive::Service.new(napcat: napcat, asset_store: store)
+
+      # Case 1: get_record(mp3) succeeds -> stored as audio/mpeg (.mp3)
+      t1 = service.save_single("100", "999", "901")
+      seg1 = t1.messages.first!.segments!.items.first.as(StoredSegment::Audio)
+      asset1 = MediaAsset.get!(sha256: seg1.asset_id)
+      asset1.kind.should eq(MediaAsset::Kind::Audio)
+      asset1.content_type.should eq("audio/mpeg")
+      asset1.s3_key!.should end_with(".mp3")
+
+      # Case 2: get_record returns nil -> falls back to downloading URL (AMR)
+      t2 = service.save_single("100", "999", "902")
+      seg2 = t2.messages.first!.segments!.items.first.as(StoredSegment::Audio)
+      asset2 = MediaAsset.get!(sha256: seg2.asset_id)
+      asset2.kind.should eq(MediaAsset::Kind::Audio)
+      asset2.content_type.should eq("audio/amr")
+      asset2.s3_key!.should end_with(".amr")
+    end
+  end
 end

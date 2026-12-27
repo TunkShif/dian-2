@@ -14,6 +14,7 @@ class FakeNapCatClient
   getter members = {} of {String, String} => NapCat::GroupMember
   getter messages = {} of String => NapCat::Message
   getter forward_messages = {} of String => Array(NapCat::Message)
+  getter records = {} of String => Bytes
 
   @next_message_id : Int64 = 1000_i64
 
@@ -47,6 +48,11 @@ class FakeNapCatClient
 
   def add_forward_messages(forward_id : String, messages : Array(NapCat::Message)) : self
     @forward_messages[forward_id] = messages
+    self
+  end
+
+  def add_record(file : String, bytes : Bytes) : self
+    @records[file] = bytes
     self
   end
 
@@ -97,6 +103,10 @@ class FakeNapCatClient
     @forward_messages.fetch(message_id) do
       raise NapCat::APIError.new("get_forward_msg", 200, "Forward #{message_id} not found")
     end
+  end
+
+  def get_record(file : String, out_format : String = "mp3") : Bytes?
+    @records[file]?
   end
 
   private def record_sent(type : Symbol, target_id : String, segments : Array(NapCat::Segment)) : Int64

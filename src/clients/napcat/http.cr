@@ -105,12 +105,26 @@ module NapCat
       getter messages : Array(Message) = [] of Message
     end
 
+    # :nodoc:
+    struct RecordData
+      include JSON::Serializable
+      getter base64 : String?
+    end
+
     def get_msg(message_id : Int64 | String) : Message
       call(Message, "get_msg", {message_id: message_id})
     end
 
     def get_forward_msg(message_id : String) : Array(Message)
       call(ForwardMsgData, "get_forward_msg", {message_id: message_id}).messages
+    end
+
+    def get_record(file : String, out_format : String = "mp3") : Bytes?
+      data = call(RecordData, "get_record", {file: file, out_format: out_format})
+      encoded = data.base64.try(&.strip.presence)
+      return nil unless encoded
+
+      Base64.decode(encoded)
     end
 
     private def call(type : T.class, action : String, params) : T forall T

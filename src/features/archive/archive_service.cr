@@ -586,10 +586,53 @@ module Archive
       when NapCat::Segment::Reply
         expand_reply_segment(seg, group_id, forward_depth, reply_depth, archived_at)
       when NapCat::Segment::Record
-        StoredSegment::Unsupported.new("record", nil)
+        store_record_segment(seg)
       else
         StoredSegment::Unsupported.new(seg.type, nil)
       end
+    end
+
+    private def store_record_segment(seg : NapCat::Segment::Record) : StoredSegment
+      store = resolved_asset_store
+      return StoredSegment::Unsupported.new("record", nil) unless store
+
+      filename = seg.file.strip.presence
+      file_size = seg.file_size.try(&.strip.presence)
+      if existing = store.find_by_fingerprint(filename, file_size)
+        return StoredSegment::Audio.new(existing.sha256!, existing.duration_ms.try(&.to_i32))
+      end
+
+      fingerprint = (filename && file_size) ? Media::AssetStore.source_fingerprint(filename, file_size) : nil
+      url = seg.url.try(&.strip.presence)
+
+      if filename
+        if bytes = fetch_record_mp3(filename)
+          asset = store.store_audio_bytes(
+            bytes,
+            content_type_hint: "audio/mpeg",
+            source_fingerprint: fingerprint,
+            original_url: url,
+          )
+          return StoredSegment::Audio.new(asset.sha256!, asset.duration_ms.try(&.to_i32))
+        end
+      end
+
+      if url
+        asset = store.store_audio(url, filename: filename, file_size: file_size)
+        return StoredSegment::Audio.new(asset.sha256!, asset.duration_ms.try(&.to_i32))
+      end
+
+      StoredSegment::Unsupported.new("record", nil)
+    rescue ex
+      Log.warn(exception: ex) { "failed to store record segment (file=#{seg.file}, error=#{ex.message})" }
+      StoredSegment::Unsupported.new("record", nil)
+    end
+
+    private def fetch_record_mp3(filename : String) : Bytes?
+      @napcat.get_record(filename, out_format: "mp3")
+    rescue ex
+      Log.debug { "get_record(mp3) failed for #{filename}, will fall back to URL: #{ex.message}" }
+      nil
     end
 
     private def store_image_segment(seg : NapCat::Segment::Image) : StoredSegment

@@ -44,6 +44,7 @@ module NapCat
         Record.new(
           file: data["file"]?.try(&.as_s?) || "",
           url: data["url"]?.try(&.as_s?),
+          file_size: data["file_size"]?.try(&.as_s?),
         )
       else
         Unknown.new(seg_type, data)
@@ -217,8 +218,13 @@ module NapCat
     struct Record < Segment
       getter file : String
       getter url : String?
+      getter file_size : String?
 
-      def initialize(@file : String, @url : String? = nil)
+      def initialize(@file : String, @url : String? = nil, @file_size : String? = nil)
+      end
+
+      def self.from_base64(bytes : Bytes) : self
+        new("base64://#{Base64.strict_encode(bytes)}")
       end
 
       def type : String

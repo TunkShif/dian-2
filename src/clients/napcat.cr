@@ -38,6 +38,7 @@ module NapCat
     abstract def group_member_list(group_id : Int64 | String, *, no_cache : Bool = false) : Array(GroupMember)
     abstract def get_msg(message_id : Int64 | String) : Message
     abstract def get_forward_msg(message_id : String) : Array(Message)
+    abstract def get_record(file : String, out_format : String = "mp3") : Bytes?
 
     def send_group_msg(group_id : Int64 | String, text : String) : Int64
       send_group_msg(group_id, [Segment::Text.new(text)] of Segment)

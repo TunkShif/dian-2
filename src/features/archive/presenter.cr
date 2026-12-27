@@ -10,8 +10,12 @@ module Archive
 
     struct InlinePayload
       getter segments : Array(NapCat::Segment)
+      getter followup_records : Array(NapCat::Segment::Record)
 
-      def initialize(@segments : Array(NapCat::Segment))
+      def initialize(
+        @segments : Array(NapCat::Segment),
+        @followup_records : Array(NapCat::Segment::Record) = [] of NapCat::Segment::Record,
+      )
       end
     end
 
@@ -50,7 +54,7 @@ module Archive
       if use_forward_card?(messages)
         ForwardPayload.new(build_forward_nodes(thread, messages, budget))
       elsif msg = messages.first?
-        InlinePayload.new(build_inline_segments(thread, msg, budget))
+        build_inline_payload(thread, msg, budget)
       else
         InlinePayload.new([NapCat::Segment::Text.new(header_line(thread, nil))] of NapCat::Segment)
       end
@@ -129,9 +133,12 @@ module Archive
             single_sender: display_sender(msg),
           ).to_s.strip
 
-          segments = [NapCat::Segment::Text.new("#{banner}\n")] of NapCat::Segment
-          segments.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget))
-          return InlinePayload.new(segments)
+          records = [] of NapCat::Segment::Record
+          body = render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget, records: records)
+          lead = body.empty? ? banner : "#{banner}\n"
+          segments = [NapCat::Segment::Text.new(lead)] of NapCat::Segment
+          segments.concat(body)
+          return InlinePayload.new(segments, records)
         end
       end
 
@@ -186,7 +193,11 @@ module Archive
     private def send_payload(payload : Payload, group_id : String, napcat : NapCat::Client) : Int64
       case payload
       when InlinePayload
-        napcat.send_group_msg(group_id, payload.segments)
+        last_id = napcat.send_group_msg(group_id, payload.segments)
+        payload.followup_records.each do |record|
+          last_id = napcat.send_group_msg(group_id, [record] of NapCat::Segment)
+        end
+        last_id
       when ForwardPayload
         napcat.send_group_forward_msg(group_id, payload.nodes)
       else
@@ -203,15 +214,17 @@ module Archive
       end
     end
 
-    private def build_inline_segments(
+    private def build_inline_payload(
       thread : ArchiveThread,
       msg : ArchiveMessage,
       budget : ImageBudget,
-    ) : Array(NapCat::Segment)
-      out = [] of NapCat::Segment
-      out << NapCat::Segment::Text.new("#{header_line(thread, msg)}\n")
-      out.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget))
-      out
+    ) : InlinePayload
+      records = [] of NapCat::Segment::Record
+      body = render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget, records: records)
+      lead = body.empty? ? header_line(thread, msg) : "#{header_line(thread, msg)}\n"
+      segments = [NapCat::Segment::Text.new(lead)] of NapCat::Segment
+      segments.concat(body)
+      InlinePayload.new(segments, records)
     end
 
     private def build_forward_nodes(
@@ -287,6 +300,7 @@ module Archive
       depth : Int32,
       allow_nested_nodes : Bool,
       budget : ImageBudget,
+      records : Array(NapCat::Segment::Record)? = nil,
     ) : Array(NapCat::Segment)
       out = [] of NapCat::Segment
 
@@ -302,7 +316,11 @@ module Archive
         when StoredSegment::Image
           out << render_image(seg, budget)
         when StoredSegment::Audio
-          out << NapCat::Segment::Text.new(I18n.t("archive.placeholders.audio"))
+          if records && (record_seg = render_audio(seg, budget))
+            records << record_seg
+          else
+            out << NapCat::Segment::Text.new(I18n.t("archive.placeholders.audio"))
+          end
         when StoredSegment::Reply
           if quote_text = render_reply_prefix(seg)
             out << NapCat::Segment::Text.new(quote_text)
@@ -315,6 +333,33 @@ module Archive
       end
 
       out
+    end
+
+    private def render_audio(seg : StoredSegment::Audio, budget : ImageBudget) : NapCat::Segment::Record?
+      s3 = resolved_s3_client
+      return nil unless s3
+
+      asset = MediaAsset.get(sha256: seg.asset_id)
+      return nil unless asset
+
+      s3_key = asset.s3_key
+      return nil unless s3_key
+
+      if (known_size = asset.byte_size) && !budget.consume?(known_size.to_i64)
+        return nil
+      end
+
+      obj = s3.get_object(s3_key)
+      return nil unless obj
+
+      if asset.byte_size.nil? && !budget.consume?(obj.bytes.size.to_i64)
+        return nil
+      end
+
+      NapCat::Segment::Record.from_base64(obj.bytes)
+    rescue ex
+      Log.warn(exception: ex) { "failed to fetch archived audio from S3 (asset_id=#{seg.asset_id}, error=#{ex.message})" }
+      nil
     end
 
     private def render_image(seg : StoredSegment::Image, budget : ImageBudget) : NapCat::Segment

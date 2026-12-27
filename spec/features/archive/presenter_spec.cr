@@ -274,4 +274,55 @@ describe Archive::Presenter do
       text.should contain("[Audio]")
     end
   end
+
+  it "delivers single-thread audio as header text followed by a standalone record bubble, and degrades inside forward cards" do
+    s3 = FakeS3Client.new
+    mp3 = Bytes['I'.ord.to_u8, 'D'.ord.to_u8, '3'.ord.to_u8, 0x04_u8, 0x00_u8, 0x01_u8]
+    sha = Digest::SHA256.hexdigest(mp3)
+    s3_key = "audio/#{sha}.mp3"
+    s3.put_object(s3_key, mp3, "audio/mpeg")
+
+    MediaAsset.create!(
+      sha256: sha,
+      kind: MediaAsset::Kind::Audio,
+      s3_key: s3_key,
+      content_type: "audio/mpeg",
+      byte_size: mp3.size.to_i64,
+    )
+
+    t1 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 12, 27, 4, 0, 0))
+    ArchiveMessage.create!(
+      thread: t1,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Audio.new(sha, nil)] of StoredSegment),
+    )
+
+    t2 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 12, 27, 5, 0, 0))
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 0,
+      sender_id: "102",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("文字消息")] of StoredSegment),
+      plain_text: "文字消息",
+    )
+
+    presenter = Archive::Presenter.new(s3: s3)
+    napcat = FakeNapCatClient.new
+
+    # Single thread -> 2 sequential group messages: header text + standalone record
+    presenter.deliver(t1, "100", napcat)
+    napcat.sent_messages.size.should eq(2)
+    napcat.sent_messages[0].segments.first.as(NapCat::Segment::Text).text.should contain("2026-12-27 · Alice")
+    napcat.sent_messages[1].segments.size.should eq(1)
+    napcat.sent_messages[1].segments.first.as(NapCat::Segment::Record).file.should start_with("base64://")
+
+    # Batched forward card -> audio degrades to placeholder text
+    I18n.with_locale(:zh) do
+      payload = presenter.render_batch([t1, t2])
+      payload.nodes[1].content.first.as(NapCat::Segment::Text).text.should eq("[语音]")
+    end
+  end
 end
