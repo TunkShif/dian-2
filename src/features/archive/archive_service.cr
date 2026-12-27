@@ -37,6 +37,50 @@ module Archive
     end
   end
 
+  struct SearchResult
+    getter threads : Array(ArchiveThread)
+    getter total_count : Int32
+    getter query : String
+
+    def initialize(
+      @threads : Array(ArchiveThread),
+      @total_count : Int32,
+      @query : String,
+    )
+    end
+
+    def empty? : Bool
+      @threads.empty?
+    end
+  end
+
+  struct QuizChoice
+    getter sender_id : String
+    getter sender_name : String
+
+    def initialize(@sender_id : String, @sender_name : String)
+    end
+  end
+
+  struct QuizQuestion
+    getter thread : ArchiveThread
+    getter quote_text : String
+    getter choices : Array(QuizChoice)
+    getter answer_index : Int32
+
+    def initialize(
+      @thread : ArchiveThread,
+      @quote_text : String,
+      @choices : Array(QuizChoice),
+      @answer_index : Int32,
+    )
+    end
+
+    def answer : QuizChoice
+      @choices[@answer_index]
+    end
+  end
+
   # Persists and queries QQ messages in `threads` / `messages` / `media_assets`.
   class Service
     # QQ NT privacy-masked placeholder UINs observed in cross-group forwards.
@@ -64,8 +108,13 @@ module Archive
       raise FetchError.new("Failed to fetch message #{raw_message_id}", cause: ex)
     end
 
-    def random_thread(group_id : String, *, sender_id : String? = nil) : ArchiveThread?
-      random_threads(group_id, 1, sender_id: sender_id).first?
+    def random_thread(
+      group_id : String,
+      *,
+      sender_id : String? = nil,
+      only_with_images : Bool = false,
+    ) : ArchiveThread?
+      random_threads(group_id, 1, sender_id: sender_id, only_with_images: only_with_images).first?
     end
 
     def random_threads(
@@ -73,18 +122,88 @@ module Archive
       count : Int32,
       *,
       sender_id : String? = nil,
+      only_with_images : Bool = false,
     ) : Array(ArchiveThread)
       return [] of ArchiveThread if count <= 0
 
-      qs = group_archive_queryset(group_id, sender_id)
-      return [] of ArchiveThread unless qs
-
-      candidate_ids = qs.pluck(:id).compact_map(&.first.as?(Int64 | Int32))
+      candidate_ids = if only_with_images
+                        image_thread_ids(group_id, sender_id)
+                      else
+                        qs = group_archive_queryset(group_id, sender_id)
+                        return [] of ArchiveThread unless qs
+                        qs.pluck(:id).compact_map(&.first.as?(Int64 | Int32)).map(&.to_i64)
+                      end
       return [] of ArchiveThread if candidate_ids.empty?
 
       picked_ids = candidate_ids.sample(Math.min(count, candidate_ids.size))
-      by_id = ArchiveThread.filter(id__in: picked_ids).to_a.index_by(&.id!)
-      picked_ids.compact_map { |id| by_id[id]? }
+      load_threads_in_order(picked_ids)
+    end
+
+    def search_threads(
+      group_id : String,
+      query : String,
+      *,
+      sender_id : String? = nil,
+      limit : Int32 = 5,
+    ) : SearchResult
+      cleaned = query.strip
+      terms = cleaned.split(/\s+/).reject(&.empty?)
+      return SearchResult.new([] of ArchiveThread, 0, cleaned) if terms.empty? || limit <= 0
+
+      where_sql, params = build_search_where(group_id, terms, sender_id)
+
+      total_count = 0
+      matched_ids = [] of Int64
+
+      Marten::DB::Connection.default.open do |db|
+        count_sql = "SELECT COUNT(DISTINCT t.id) FROM threads t INNER JOIN messages m ON m.thread_id = t.id WHERE #{where_sql}"
+        total_count = db.scalar(count_sql, args: params).as(Int64 | Int32).to_i
+
+        if total_count > 0
+          list_sql = "SELECT DISTINCT t.id FROM threads t INNER JOIN messages m ON m.thread_id = t.id " \
+                     "WHERE #{where_sql} ORDER BY t.archived_at DESC, t.id DESC LIMIT ?"
+          list_params = params.dup
+          list_params << limit.to_i64
+          db.query_each(list_sql, args: list_params) do |rs|
+            matched_ids << rs.read(Int64)
+          end
+        end
+      end
+
+      SearchResult.new(load_threads_in_order(matched_ids), total_count, cleaned)
+    end
+
+    def random_quiz_question(
+      group_id : String,
+      *,
+      choice_count : Int32 = 4,
+      min_length : Int32 = 6,
+      max_length : Int32 = 220,
+    ) : QuizQuestion?
+      speakers = group_speakers(group_id)
+      return nil if speakers.size < 2
+
+      candidates = quiz_candidate_rows(group_id, min_length, max_length)
+      return nil if candidates.empty?
+
+      thread_id, sender_id, sender_name, quote_text = candidates.sample
+      thread = ArchiveThread.get(id: thread_id)
+      return nil unless thread
+
+      correct = QuizChoice.new(sender_id, sender_name)
+      distractors = speakers.reject { |s| s.sender_id == sender_id }
+      return nil if distractors.empty?
+
+      picked_distractors = distractors.sample(Math.min(choice_count - 1, distractors.size))
+      choices = ([correct] + picked_distractors).shuffle
+      answer_index = choices.index { |c| c.sender_id == sender_id } || 0
+
+      QuizQuestion.new(
+        thread: thread,
+        quote_text: quote_text,
+        choices: choices,
+        answer_index: answer_index,
+      )
     end
 
     def on_this_day(
@@ -192,6 +311,136 @@ module Archive
       return nil if matching_ids.empty?
 
       qs.filter(id__in: matching_ids)
+    end
+
+    private def load_threads_in_order(ids : Array(Int64)) : Array(ArchiveThread)
+      return [] of ArchiveThread if ids.empty?
+
+      by_id = ArchiveThread.filter(id__in: ids).to_a.index_by(&.id!.to_i64)
+      ids.compact_map { |id| by_id[id]? }
+    end
+
+    private def image_thread_ids(group_id : String, sender_id : String?) : Array(Int64)
+      clauses = ["t.group_id = ?", "t.kind = ?", "m.segments LIKE ?"]
+      params = [group_id, "Archive", "%\"type\":\"image\"%"] of ::DB::Any
+
+      if sender_id
+        clauses << "m.sender_id = ?"
+        params << sender_id
+      end
+
+      ids = [] of Int64
+      sql = "SELECT DISTINCT t.id FROM threads t INNER JOIN messages m ON m.thread_id = t.id WHERE #{clauses.join(" AND ")}"
+      Marten::DB::Connection.default.open do |db|
+        db.query_each(sql, args: params) do |rs|
+          ids << rs.read(Int64)
+        end
+      end
+      ids
+    end
+
+    private def build_search_where(
+      group_id : String,
+      terms : Array(String),
+      sender_id : String?,
+    ) : Tuple(String, Array(::DB::Any))
+      clauses = ["t.group_id = ?", "t.kind = ?"]
+      params = [group_id, "Archive"] of ::DB::Any
+
+      if sender_id
+        clauses << "m.sender_id = ?"
+        params << sender_id
+      end
+
+      terms.each do |term|
+        if term.size >= 3
+          clauses << "m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)"
+          params << fts_trigram_phrase(term)
+        else
+          clauses << "m.plain_text LIKE ? ESCAPE '\\'"
+          params << "%#{escape_like(term)}%"
+        end
+      end
+
+      {clauses.join(" AND "), params}
+    end
+
+    private def fts_trigram_phrase(term : String) : String
+      "\"#{term.gsub('"', "\"\"")}\""
+    end
+
+    private def escape_like(term : String) : String
+      term.gsub('\\', "\\\\").gsub('%', "\\%").gsub('_', "\\_")
+    end
+
+    private def group_speakers(group_id : String) : Array(QuizChoice)
+      sql = <<-SQL
+        SELECT m.sender_id, m.sender_name
+        FROM messages m
+        INNER JOIN threads t ON t.id = m.thread_id
+        WHERE t.group_id = ?
+          AND t.kind = ?
+          AND m.sender_id IS NOT NULL
+          AND m.sender_id != ''
+          AND m.sender_name IS NOT NULL
+          AND m.sender_name != ''
+        ORDER BY t.archived_at DESC, m.id DESC
+        SQL
+
+      seen = Set(String).new
+      speakers = [] of QuizChoice
+
+      Marten::DB::Connection.default.open do |db|
+        db.query_each(sql, group_id, "Archive") do |rs|
+          sid = rs.read(String)
+          sname = rs.read(String)
+          next if seen.includes?(sid)
+
+          seen << sid
+          speakers << QuizChoice.new(sid, sname)
+        end
+      end
+
+      speakers
+    end
+
+    private def quiz_candidate_rows(
+      group_id : String,
+      min_length : Int32,
+      max_length : Int32,
+    ) : Array(Tuple(Int64, String, String, String))
+      sql = <<-SQL
+        SELECT t.id, m.sender_id, m.sender_name, m.plain_text
+        FROM threads t
+        INNER JOIN messages m ON m.thread_id = t.id
+        WHERE t.group_id = ?
+          AND t.kind = ?
+          AND m.position = 0
+          AND m.sender_id IS NOT NULL
+          AND m.sender_id != ''
+          AND m.sender_name IS NOT NULL
+          AND m.sender_name != ''
+          AND m.plain_text IS NOT NULL
+          AND LENGTH(TRIM(m.plain_text)) BETWEEN ? AND ?
+          AND NOT EXISTS (
+            SELECT 1 FROM messages m2 WHERE m2.thread_id = t.id AND m2.position > 0
+          )
+        SQL
+
+      rows = [] of Tuple(Int64, String, String, String)
+      Marten::DB::Connection.default.open do |db|
+        db.query_each(sql, group_id, "Archive", min_length, max_length) do |rs|
+          tid = rs.read(Int64)
+          sid = rs.read(String)
+          sname = rs.read(String)
+          text = rs.read(String).strip
+          next if text.starts_with?("http://") || text.starts_with?("https://")
+          next if sname.size >= 2 && text.includes?(sname)
+
+          rows << {tid, sid, sname, text}
+        end
+      end
+      rows
     end
 
     private def collect_on_this_day_by_year(

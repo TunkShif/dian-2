@@ -21,7 +21,22 @@ en:
       random_batch_summary:
         one: "🎲 Picked %{count} random archive"
         other: "🎲 Picked %{count} random archives"
+      pic_batch_nickname: "🖼️ Image Gacha"
+      pic_batch_summary:
+        one: "🖼️ Picked %{count} random image archive"
+        other: "🖼️ Picked %{count} random image archives"
       quote_prefix: "↩️ Replying to %{sender}: %{preview}"
+    search:
+      nickname: "🔍 Archive Search"
+      summary:
+        one: "🔍 Search \"%{query}\" · %{count} match"
+        other: "🔍 Search \"%{query}\" · %{count} matches"
+      summary_truncated: "🔍 Search \"%{query}\" · %{total} matches (showing latest %{shown})"
+    quiz:
+      prompt_header: "🎭 Who said this? (Reply with %{letters} within %{seconds}s, one guess each)"
+      correct: "🎉 %{winner} got it! It was %{letter}. %{speaker} (%{date} · #%{id})"
+      wrong: "❌ %{guesser} guessed wrong (not %{letter}. %{picked})"
+      timeout: "⏰ Time's up! Nobody guessed it — the answer was %{letter}. %{speaker} (%{date} · #%{id})"
     on_this_day:
       nickname: "🕰️ On This Day"
       single_exact: "🕰️ On This Day · %{years}y ago (%{date}) · %{sender}"
@@ -248,3 +263,41 @@ en:
       invalid_date: "invalid date; use MM-DD or M/D (e.g. 10-01)"
       empty: "no archived threads found from past years around this date (±7d)"
       empty_for_user: "no archived threads found for that member from past years around this date (±7d)"
+    thread_pic:
+      usage: "/thread:pic [count] [@user]"
+      description: "Fetch 1–5 random archived threads containing images"
+      details: "Image gacha! Picks 1–5 random archived threads that contain stored images (batched into a forward card when >1); optionally @-mention a member to filter by sender."
+      examples: |
+        /thread:pic
+        /pic
+        /img 3
+        /pic 3 @user
+      invalid_args: "expected at most one count argument and one @-mention"
+      invalid_count: "count must be an integer between 1 and %{max}"
+      empty: "no image archives found in this group yet"
+      empty_for_user: "no image archives found for that member in this group"
+    thread_search:
+      usage: "/thread:search <keywords> [@user]"
+      description: "Full-text search archived threads in this group"
+      details: "Searches archived quotes by keywords (multi-term supported), showing up to 5 latest matches (batched into a forward card when multiple); optionally @-mention a member to filter by sender."
+      examples: |
+        /thread:search hello
+        /s keyword
+        /find quote @user
+      invalid_args: "expected at most one @-mention"
+      query_required: "please provide search keywords"
+      empty: "no archived threads matched \"%{query}\""
+      empty_for_user: "no archived threads from that member matched \"%{query}\""
+    thread_quiz:
+      usage: "/thread:quiz [3|4|5|easy|normal|hard]"
+      description: "Start a 'who said this?' quote guessing round"
+      details: "Picks a random archived quote from this group with 3–5 candidate speakers (default 4, or easy/normal/hard). Only one round runs per group at a time; reply with the matching letter within 30s (one guess each)."
+      examples: |
+        /thread:quiz
+        /quiz 3
+        /quiz 5
+        /guess hard
+      invalid_args: "no extra @-mentions or attachments expected"
+      invalid_difficulty: "invalid difficulty; use an integer from %{min} to %{max}, or easy / normal / hard"
+      already_active: "⏳ A quiz round is already active in this group — reply with a choice letter to guess"
+      not_enough_data: "not enough archived quotes or speakers in this group to start a quiz"

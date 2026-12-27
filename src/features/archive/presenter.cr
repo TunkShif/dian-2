@@ -56,19 +56,57 @@ module Archive
       end
     end
 
-    def render_batch(threads : Array(ArchiveThread)) : ForwardPayload
+    def render_batch(threads : Array(ArchiveThread), *, kind : Symbol = :random) : ForwardPayload
       budget = ImageBudget.new(@max_image_bytes)
+      nickname_key = kind == :pic ? "archive.headers.pic_batch_nickname" : "archive.headers.random_batch_nickname"
+      summary_key = kind == :pic ? "archive.headers.pic_batch_summary" : "archive.headers.random_batch_summary"
+
       nodes = [] of NapCat::Segment::Node
       nodes << NapCat::Segment::Node.new(
         user_id: FALLBACK_NODE_UIN,
-        nickname: I18n.t("archive.headers.random_batch_nickname"),
+        nickname: I18n.t(nickname_key),
         content: [
-          NapCat::Segment::Text.new(I18n.t("archive.headers.random_batch_summary", count: threads.size)),
+          NapCat::Segment::Text.new(I18n.t(summary_key, count: threads.size)),
         ] of NapCat::Segment,
       )
 
       threads.each do |thread|
         nodes << build_batch_thread_node(thread, budget, nickname_suffix: nil)
+      end
+
+      ForwardPayload.new(nodes)
+    end
+
+    def render_search(result : SearchResult) : Payload
+      if result.total_count == 1 && result.threads.size == 1
+        return render(result.threads.first)
+      end
+
+      budget = ImageBudget.new(@max_image_bytes)
+      summary = if result.total_count > result.threads.size
+                  I18n.t(
+                    "archive.search.summary_truncated",
+                    query: result.query,
+                    total: result.total_count,
+                    shown: result.threads.size,
+                  )
+                else
+                  I18n.t(
+                    "archive.search.summary",
+                    query: result.query,
+                    count: result.total_count,
+                  )
+                end
+
+      nodes = [] of NapCat::Segment::Node
+      nodes << NapCat::Segment::Node.new(
+        user_id: FALLBACK_NODE_UIN,
+        nickname: I18n.t("archive.search.nickname"),
+        content: [NapCat::Segment::Text.new(summary)] of NapCat::Segment,
+      )
+
+      result.threads.each do |item|
+        nodes << build_batch_thread_node(item, budget, nickname_suffix: nil)
       end
 
       ForwardPayload.new(nodes)
@@ -125,10 +163,20 @@ module Archive
       send_payload(render(thread), group_id, napcat)
     end
 
-    def deliver_batch(threads : Array(ArchiveThread), group_id : String, napcat : NapCat::Client) : Int64
+    def deliver_batch(
+      threads : Array(ArchiveThread),
+      group_id : String,
+      napcat : NapCat::Client,
+      *,
+      kind : Symbol = :random,
+    ) : Int64
       return deliver(threads.first, group_id, napcat) if threads.size == 1
 
-      send_payload(render_batch(threads), group_id, napcat)
+      send_payload(render_batch(threads, kind: kind), group_id, napcat)
+    end
+
+    def deliver_search(result : SearchResult, group_id : String, napcat : NapCat::Client) : Int64
+      send_payload(render_search(result), group_id, napcat)
     end
 
     def deliver_on_this_day(result : OnThisDayResult, group_id : String, napcat : NapCat::Client) : Int64

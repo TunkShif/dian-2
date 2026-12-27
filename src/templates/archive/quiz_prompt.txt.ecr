@@ -1,0 +1,7 @@
+<%= I18n.t("archive.quiz.prompt_header", seconds: @timeout_seconds, letters: @letters_hint) %>
+
+「<%= @quote_text %>」
+
+<%- @choices.each_with_index do |choice, idx| -%>
+<%= @letters[idx] %>. <%= choice.sender_name %>
+<%- end -%>

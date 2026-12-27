@@ -255,4 +255,154 @@ describe "Archive bot commands" do
     end
     napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("MM-DD")
   end
+
+  it "handles /thread:pic (/pic) and /thread:search (/s)" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    router = Bot::Router.new([
+      Bot::Commands::ThreadPic.new(service: service, presenter: presenter),
+      Bot::Commands::ThreadSearch.new(service: service, presenter: presenter),
+    ] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    t1 = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 1))
+    ArchiveMessage.create!(
+      thread: t1,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([
+        StoredSegment::Text.new("这是一张经典表情包"),
+        StoredSegment::Image.new("abc123", "[图]"),
+      ] of StoredSegment),
+      plain_text: "这是一张经典表情包",
+    )
+
+    t2 = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 2))
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 0,
+      sender_id: "21",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("经典表情包第二弹")] of StoredSegment),
+      plain_text: "经典表情包第二弹",
+    )
+
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/pic", nil, group_id: 100_i64, user_id: 50_i64)).should be_true
+    end
+    combined_pic = napcat.sent_messages.last.segments.map(&.as(NapCat::Segment::Text).text).join
+    combined_pic.should contain("这是一张经典表情包")
+
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/s 经典表情包", nil, group_id: 100_i64, user_id: 51_i64)).should be_true
+    end
+    sent_search = napcat.sent_messages.last
+    sent_search.message_type.should eq(:group_forward)
+    nodes = sent_search.segments.map(&.as(NapCat::Segment::Node))
+    nodes.size.should eq(3)
+    nodes[0].content.first.as(NapCat::Segment::Text).text.should contain("共找到 2 条")
+  end
+
+  it "runs an interactive /thread:quiz round via Dispatcher message interceptor" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    quiz = Bot::Commands::ThreadQuiz.new(service: service, timeout: 5.seconds)
+    router = Bot::Router.new([quiz] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(
+      router: router,
+      napcat: napcat,
+      interceptors: [quiz] of Bot::MessageInterceptor,
+    )
+
+    t1 = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 1))
+    ArchiveMessage.create!(
+      thread: t1,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("我鹿着鹿着都能甩枪定个位")] of StoredSegment),
+      plain_text: "我鹿着鹿着都能甩枪定个位",
+    )
+    t2 = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 2))
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 0,
+      sender_id: "21",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("哈哈")] of StoredSegment),
+      plain_text: "哈哈",
+    )
+
+    begin
+      I18n.with_locale(:zh) do
+        dispatcher.dispatch(reply_cmd("/quiz", nil, group_id: 100_i64, user_id: 60_i64)).should be_true
+        prompt_text = napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text
+        prompt_text.should contain("猜猜这是谁说的")
+        prompt_text.should contain("我鹿着鹿着都能甩枪定个位")
+
+        # Determine which letter corresponds to Bob
+        bob_letter = prompt_text.includes?("A. Bob") ? "A" : "B"
+        wrong_letter = bob_letter == "A" ? "B" : "A"
+
+        # Normal chat is not intercepted
+        dispatcher.dispatch(reply_cmd("哈哈哈这是啥", nil, group_id: 100_i64, user_id: 61_i64)).should be_false
+
+        # Wrong guess from user 61
+        dispatcher.dispatch(reply_cmd(wrong_letter.downcase, nil, group_id: 100_i64, user_id: 61_i64)).should be_true
+        napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("猜错了")
+
+        # Same user 61 cannot brute-force the other letter
+        prev_count = napcat.sent_messages.size
+        dispatcher.dispatch(reply_cmd(bob_letter, nil, group_id: 100_i64, user_id: 61_i64)).should be_true
+        napcat.sent_messages.size.should eq(prev_count)
+
+        # Another user 62 guesses right and ends the round
+        dispatcher.dispatch(reply_cmd(bob_letter, nil, group_id: 100_i64, user_id: 62_i64)).should be_true
+        napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("猜对了")
+        quiz.active?("100").should be_false
+      end
+    ensure
+      quiz.stop
+    end
+  end
+
+  it "supports /quiz difficulty options (3..5 or easy/normal/hard) and enforces one round per group" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    quiz = Bot::Commands::ThreadQuiz.new(service: service, timeout: 5.seconds)
+    router = Bot::Router.new([quiz] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(
+      router: router,
+      napcat: napcat,
+      interceptors: [quiz] of Bot::MessageInterceptor,
+    )
+
+    5.times do |i|
+      t = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 1 + i))
+      ArchiveMessage.create!(
+        thread: t,
+        position: 0,
+        sender_id: "#{20 + i}",
+        sender_name: "User#{i}",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("经典语录测试内容 #{i}")] of StoredSegment),
+        plain_text: "经典语录测试内容 #{i}",
+      )
+    end
+
+    begin
+      I18n.with_locale(:zh) do
+        dispatcher.dispatch(reply_cmd("/quiz 2", nil, group_id: 100_i64, user_id: 70_i64)).should be_true
+        napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("3~5")
+
+        dispatcher.dispatch(reply_cmd("/quiz hard", nil, group_id: 100_i64, user_id: 71_i64)).should be_true
+        prompt_text = napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text
+        prompt_text.should contain("E. ")
+        quiz.active?("100").should be_true
+      end
+    ensure
+      quiz.stop
+    end
+  end
 end

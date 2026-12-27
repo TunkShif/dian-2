@@ -233,4 +233,121 @@ describe Archive::Service do
       leap_res.threads.map(&.id).should eq([t_feb28.id])
     end
   end
+
+  describe "#random_threads(only_with_images: true)" do
+    it "returns only archive threads containing stored Image segments" do
+      t_text = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 1))
+      ArchiveMessage.create!(
+        thread: t_text,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("纯文字")] of StoredSegment),
+        plain_text: "纯文字",
+      )
+
+      t_unsupported = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 2))
+      ArchiveMessage.create!(
+        thread: t_unsupported,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Unsupported.new("image", "[图片]")] of StoredSegment),
+      )
+
+      t_img = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 3))
+      ArchiveMessage.create!(
+        thread: t_img,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Image.new("deadbeef", "[图片]")] of StoredSegment),
+      )
+
+      service = Archive::Service.new(napcat: FakeNapCatClient.new)
+      picked = service.random_threads("100", 5, only_with_images: true)
+      picked.map(&.id).should eq([t_img.id])
+    end
+  end
+
+  describe "#search_threads" do
+    it "matches CJK queries via FTS5 trigram (>=3 chars) and LIKE fallback (1-2 chars)" do
+      t1 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 1))
+      ArchiveMessage.create!(
+        thread: t1,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("我鹿着鹿着都能甩枪定个位")] of StoredSegment),
+        plain_text: "我鹿着鹿着都能甩枪定个位",
+      )
+
+      t2 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 2))
+      ArchiveMessage.create!(
+        thread: t2,
+        position: 0,
+        sender_id: "20",
+        sender_name: "Bob",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("今晚原神启动还是打瓦")] of StoredSegment),
+        plain_text: "今晚原神启动还是打瓦",
+      )
+
+      service = Archive::Service.new(napcat: FakeNapCatClient.new)
+
+      # >= 3 chars uses FTS5 trigram
+      r_fts = service.search_threads("100", "甩枪定")
+      r_fts.total_count.should eq(1)
+      r_fts.threads.map(&.id).should eq([t1.id])
+
+      # 2 chars uses LIKE fallback
+      r_short = service.search_threads("100", "原神")
+      r_short.total_count.should eq(1)
+      r_short.threads.map(&.id).should eq([t2.id])
+
+      # Multi-term AND query combining trigram + short term
+      r_multi = service.search_threads("100", "原神启动 打瓦")
+      r_multi.total_count.should eq(1)
+      r_multi.threads.map(&.id).should eq([t2.id])
+
+      # Sender filter isolates correctly
+      service.search_threads("100", "原神", sender_id: "10").empty?.should be_true
+    end
+  end
+
+  describe "#random_quiz_question" do
+    it "builds a multiple-choice question with distinct speakers and filters unsuitable quotes" do
+      service = Archive::Service.new(napcat: FakeNapCatClient.new)
+
+      # Only 1 speaker -> cannot generate quiz
+      t1 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 1))
+      ArchiveMessage.create!(
+        thread: t1,
+        position: 0,
+        sender_id: "10",
+        sender_name: "Alice",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("这是一条足够长的经典名言")] of StoredSegment),
+        plain_text: "这是一条足够长的经典名言",
+      )
+      service.random_quiz_question("100").should be_nil
+
+      # Add second speaker (short quote should be skipped as candidate, but speaker counts as distractor)
+      t2 = ArchiveThread.create!(group_id: "100", creator_id: "1", archived_at: Time.utc(2026, 7, 2))
+      ArchiveMessage.create!(
+        thread: t2,
+        position: 0,
+        sender_id: "20",
+        sender_name: "Bob",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("草")] of StoredSegment),
+        plain_text: "草",
+      )
+
+      question = service.random_quiz_question("100")
+      question.should_not be_nil
+      q = question.not_nil!
+      q.thread.id.should eq(t1.id)
+      q.choices.size.should eq(2)
+      q.answer.sender_id.should eq("10")
+      q.answer.sender_name.should eq("Alice")
+    end
+  end
 end

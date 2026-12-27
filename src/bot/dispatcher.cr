@@ -14,6 +14,7 @@ module Bot
       @throttle : Throttle = Throttle.new,
       @confirmations : ConfirmationStore = ConfirmationStore.new,
       @super_admins : Set(String) = Marten.settings.dian.bot_admin_qq_ids.to_set,
+      @interceptors : Array(MessageInterceptor) = [] of MessageInterceptor,
     )
     end
 
@@ -35,7 +36,9 @@ module Bot
       return false unless event.is_a?(NapCat::Event::GroupMessage)
 
       request = Parser.parse(event, @super_admins)
-      return false unless request
+      unless request
+        return @interceptors.any?(&.handle_message(event, @napcat))
+      end
 
       command = @router.lookup(request.name)
       return false unless command

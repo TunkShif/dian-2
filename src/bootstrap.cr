@@ -9,6 +9,7 @@ module Dian
     @@event_stream : NapCat::EventStream? = nil
     @@dispatcher : Bot::Dispatcher? = nil
     @@thread_append : Bot::Commands::ThreadAppend? = nil
+    @@thread_quiz : Bot::Commands::ThreadQuiz? = nil
 
     def self.start(
       steam : Steam::Client = Dian.steam_client,
@@ -64,6 +65,7 @@ module Dian
       @@event_stream.try(&.stop)
       @@dispatcher.try(&.stop)
       @@thread_append.try(&.stop)
+      @@thread_quiz.try(&.stop)
       @@status_poller.try(&.stop)
       @@achievement_poller.try(&.stop)
       @@status_channel.close
@@ -71,6 +73,7 @@ module Dian
       @@event_stream = nil
       @@dispatcher = nil
       @@thread_append = nil
+      @@thread_quiz = nil
       @@status_poller = nil
       @@achievement_poller = nil
     end
@@ -90,7 +93,9 @@ module Dian
       archive_service = Archive::Service.new(napcat: napcat)
       archive_presenter = Archive::Presenter.new
       thread_append = Bot::Commands::ThreadAppend.new(service: archive_service)
+      thread_quiz = Bot::Commands::ThreadQuiz.new(service: archive_service)
       @@thread_append = thread_append
+      @@thread_quiz = thread_quiz
 
       commands = [
         Bot::Commands::Help.new,
@@ -98,7 +103,10 @@ module Dian
         Bot::Commands::Cancel.new,
         Bot::Commands::ThreadSave.new(service: archive_service),
         Bot::Commands::ThreadRandom.new(service: archive_service, presenter: archive_presenter),
+        Bot::Commands::ThreadPic.new(service: archive_service, presenter: archive_presenter),
+        Bot::Commands::ThreadSearch.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::ThreadToday.new(service: archive_service, presenter: archive_presenter),
+        thread_quiz,
         Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
         Bot::Commands::SteamBind.new(steam: steam),
         Bot::Commands::SteamUnbind.new,
@@ -109,7 +117,11 @@ module Dian
 
       router = Bot::Router.new(commands)
 
-      dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+      dispatcher = Bot::Dispatcher.new(
+        router: router,
+        napcat: napcat,
+        interceptors: [thread_quiz] of Bot::MessageInterceptor,
+      )
       @@dispatcher = dispatcher
       stream = NapCat::EventStream.new(ws_url, token: Marten.settings.dian.napcat_token).start
       @@event_stream = stream

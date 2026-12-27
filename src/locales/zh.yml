@@ -21,7 +21,22 @@ zh:
       random_batch_summary:
         one: "🎲 随机抽取 %{count} 条入典记录"
         other: "🎲 随机抽取 %{count} 条入典记录"
+      pic_batch_nickname: "🖼️ 带图盲盒"
+      pic_batch_summary:
+        one: "🖼️ 随机抽取 %{count} 条带图入典"
+        other: "🖼️ 随机抽取 %{count} 条带图入典"
       quote_prefix: "↩️ 引用 %{sender}：%{preview}"
+    search:
+      nickname: "🔍 入典搜索"
+      summary:
+        one: "🔍 搜索「%{query}」· 共找到 %{count} 条"
+        other: "🔍 搜索「%{query}」· 共找到 %{count} 条"
+      summary_truncated: "🔍 搜索「%{query}」· 共找到 %{total} 条（展示最新 %{shown} 条）"
+    quiz:
+      prompt_header: "🎭 猜猜这是谁说的？（%{seconds} 秒内发送 %{letters} 作答，每人限猜一次）"
+      correct: "🎉 恭喜 %{winner} 猜对了！答案正是 %{letter}. %{speaker}（%{date} · #%{id}）"
+      wrong: "❌ %{guesser} 猜错了（不是 %{letter}. %{picked}）"
+      timeout: "⏰ 时间到！没有人猜对，正确答案是 %{letter}. %{speaker}（%{date} · #%{id}）"
     on_this_day:
       nickname: "🕰️ 历史上的今天"
       single_exact: "🕰️ 历史上的今天 · %{years} 年前 (%{date}) · %{sender}"
@@ -248,3 +263,41 @@ zh:
       invalid_date: "日期格式无效，请使用 MM-DD 或 M/D（例如 10-01）"
       empty: "本群往年同期（±7天内）还没有入典记录"
       empty_for_user: "本群往年同期（±7天内）还没有该群友的入典记录"
+    thread_pic:
+      usage: "/thread:pic [数量] [@用户]"
+      description: "随机抽取 1~5 条带图片的入典记录"
+      details: "带图盲盒！仅从包含已转存图片的入典记录中随机抽取 1~5 条（多条时打包为合并转发卡片）；附带 @群友 时仅抽取该群友的带图发言。"
+      examples: |
+        /thread:pic
+        /pic
+        /img 3
+        /pic 3 @群友
+      invalid_args: "最多支持 1 个数量参数和 1 个 @群友"
+      invalid_count: "抽取数量须为 1~%{max} 之间的整数"
+      empty: "本群还没有带图片的入典记录"
+      empty_for_user: "本群还没有该群友带图片的入典记录"
+    thread_search:
+      usage: "/thread:search <关键词> [@用户]"
+      description: "按关键词全文搜索本群的入典记录"
+      details: "支持中英文关键词及多词组合搜索，默认展示最新匹配的最多 5 条（多条打包为合并转发卡片）；附带 @群友 时仅搜索该群友的发言。"
+      examples: |
+        /thread:search 甩枪
+        /s 原神
+        /find 吃什么 @群友
+      invalid_args: "最多支持 @ 一个群友"
+      query_required: "请提供要搜索的关键词"
+      empty: "未找到包含「%{query}」的入典记录"
+      empty_for_user: "未找到该群友包含「%{query}」的入典记录"
+    thread_quiz:
+      usage: "/thread:quiz [3|4|5|easy|normal|hard]"
+      description: "发起一轮「猜猜这是谁说的」语录猜谜"
+      details: "从本群入典库随机抽取一条经典发言，可选 3~5 个候选发言人（默认 4，也支持 easy/normal/hard）；同一群同时仅限一轮，群友在 30 秒内直接发送对应字母抢答（每人限猜一次）。"
+      examples: |
+        /thread:quiz
+        /quiz 3
+        /quiz 5
+        /guess hard
+      invalid_args: "不支持额外的 @ 或附件参数"
+      invalid_difficulty: "难度参数无效，请使用 %{min}~%{max} 的整数，或 easy / normal / hard"
+      already_active: "⏳ 本群已有一轮猜谜正在进行中，直接发送选项字母作答即可"
+      not_enough_data: "本群可用的入典语录或发言人还不够，暂时无法出题"
