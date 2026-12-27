@@ -13,6 +13,7 @@ require "../config/routes"
 # Project requirements.
 require "./clients/steam"
 require "./clients/napcat"
+require "./clients/s3"
 require "./media"
 require "./dian"
 require "./emails/**"

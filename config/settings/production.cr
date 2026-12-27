@@ -66,4 +66,12 @@ Marten.configure :production do |config|
   if admin_ids = ENV["BOT_ADMIN_QQ_IDS"]?
     config.dian.bot_admin_qq_ids = admin_ids.split(",").map(&.strip).reject(&.empty?)
   end
+
+  # S3-compatible storage settings (e.g. GarageHQ)
+  config.dian.s3_endpoint = ENV.fetch("S3_ENDPOINT", "")
+  config.dian.s3_region = ENV.fetch("S3_REGION", "garage")
+  config.dian.s3_bucket = ENV.fetch("S3_BUCKET", "")
+  config.dian.s3_access_key_id = ENV.fetch("S3_ACCESS_KEY_ID", "")
+  config.dian.s3_secret_access_key = ENV.fetch("S3_SECRET_ACCESS_KEY", "")
+  config.dian.s3_path_style = ENV.fetch("S3_PATH_STYLE", "true") != "false"
 end

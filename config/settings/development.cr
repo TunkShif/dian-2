@@ -12,4 +12,12 @@ Marten.configure :development do |config|
   config.dian.napcat_ws_url = ENV.fetch("NAPCAT_WS_URL", "ws://127.0.0.1:3001")
   config.dian.napcat_token = ENV.fetch("NAPCAT_TOKEN", "__napcat_token__")
   config.dian.steam_api_key = ENV.fetch("STEAM_API_KEY", "")
+
+  # S3-compatible storage settings (e.g. GarageHQ)
+  config.dian.s3_endpoint = ENV.fetch("S3_ENDPOINT", "")
+  config.dian.s3_region = ENV.fetch("S3_REGION", "garage")
+  config.dian.s3_bucket = ENV.fetch("S3_BUCKET", "")
+  config.dian.s3_access_key_id = ENV.fetch("S3_ACCESS_KEY_ID", "")
+  config.dian.s3_secret_access_key = ENV.fetch("S3_SECRET_ACCESS_KEY", "")
+  config.dian.s3_path_style = ENV.fetch("S3_PATH_STYLE", "true") != "false"
 end
