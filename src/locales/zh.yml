@@ -188,3 +188,14 @@ zh:
       saved:
         one: "✅ 已入典（共 %{count} 条消息）"
         other: "✅ 已入典（共 %{count} 条消息）"
+    thread_random:
+      usage: "/thread:random [@用户]"
+      description: "随机抽取一条本群的入典记录"
+      details: "手气不错！随机从本群历史入典记录中抽取一条发送；附带 @群友 时仅抽取该群友的发言。"
+      examples: |
+        /thread:random
+        /dian
+        /lucky @群友
+      invalid_args: "最多只需 @ 一名群友，不需要其他参数"
+      empty: "本群还没有入典记录"
+      empty_for_user: "本群还没有该群友的入典记录"

@@ -237,6 +237,32 @@ module NapCat
       end
     end
 
+    struct Node < Segment
+      getter user_id : String
+      getter nickname : String
+      getter content : Array(Segment)
+
+      def initialize(@user_id : String, @nickname : String, @content : Array(Segment))
+      end
+
+      def type : String
+        "node"
+      end
+
+      def to_json(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", type
+          json.field "data" do
+            json.object do
+              json.field "user_id", @user_id
+              json.field "nickname", @nickname
+              json.field "content", @content
+            end
+          end
+        end
+      end
+    end
+
     struct Unknown < Segment
       getter type : String
       getter data : JSON::Any

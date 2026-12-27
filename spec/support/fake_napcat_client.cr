@@ -54,6 +54,11 @@ class FakeNapCatClient
     record_sent(:group, group_id.to_s, message)
   end
 
+  def send_group_forward_msg(group_id : Int64 | String, messages : Array(NapCat::Segment::Node)) : Int64
+    segments = messages.map(&.as(NapCat::Segment))
+    record_sent(:group_forward, group_id.to_s, segments)
+  end
+
   def send_private_msg(user_id : Int64 | String, message : Array(NapCat::Segment)) : Int64
     record_sent(:private, user_id.to_s, message)
   end

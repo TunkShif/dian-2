@@ -1,0 +1,157 @@
+require "../../spec_helper"
+
+private PRESENTER_PNG = Bytes[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02,
+]
+
+describe Archive::Presenter do
+  it "renders a single-message thread as inline mixed segments with base64 S3 image and safe @text" do
+    s3 = FakeS3Client.new
+    sha = Digest::SHA256.hexdigest(PRESENTER_PNG)
+    s3_key = "images/#{sha}.png"
+    s3.put_object(s3_key, PRESENTER_PNG, "image/png")
+
+    MediaAsset.create!(
+      sha256: sha,
+      kind: MediaAsset::Kind::Image,
+      s3_key: s3_key,
+      content_type: "image/png",
+      byte_size: PRESENTER_PNG.size.to_i64,
+      width: 2,
+      height: 2,
+    )
+
+    quoted_thread = ArchiveThread.create!(
+      group_id: "100",
+      kind: ArchiveThread::Kind::Quoted,
+      archived_at: Time.utc(2026, 5, 1),
+    )
+    quoted_msg = ArchiveMessage.create!(
+      thread: quoted_thread,
+      position: 0,
+      sender_id: "200",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("原话内容")] of StoredSegment),
+      plain_text: "原话内容",
+    )
+
+    thread = ArchiveThread.create!(
+      group_id: "100",
+      creator_id: "999",
+      kind: ArchiveThread::Kind::Archive,
+      archived_at: Time.utc(2026, 5, 1),
+    )
+    ArchiveMessage.create!(
+      thread: thread,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([
+        StoredSegment::Reply.new("orig-1", quoted_msg.id!.to_i64),
+        StoredSegment::At.new("200", "Bob"),
+        StoredSegment::Text.new(" 哈哈哈哈"),
+        StoredSegment::Face.new("36"),
+        StoredSegment::Image.new(sha, "[图片]"),
+      ] of StoredSegment),
+      plain_text: "哈哈哈哈",
+    )
+
+    presenter = Archive::Presenter.new(s3: s3)
+    napcat = FakeNapCatClient.new
+    presenter.deliver(thread, "100", napcat)
+
+    napcat.sent_messages.size.should eq(1)
+    sent = napcat.sent_messages.first
+    sent.message_type.should eq(:group)
+
+    segs = sent.segments
+    segs[0].as(NapCat::Segment::Text).text.should contain("2026-05-01 · Alice")
+    segs[1].as(NapCat::Segment::Text).text.should contain("↩️ 引用 Bob：原话内容")
+    # At is rendered as plain text @Bob so random quotes do not ping members
+    segs[2].as(NapCat::Segment::Text).text.should eq("@Bob")
+    segs[3].as(NapCat::Segment::Text).text.should eq(" 哈哈哈哈")
+    segs[4].as(NapCat::Segment::Face).id.should eq("36")
+    segs[5].as(NapCat::Segment::Image).file.should start_with("base64://")
+  end
+
+  it "renders multi-message threads as a native QQ forward card" do
+    thread = ArchiveThread.create!(
+      group_id: "100",
+      creator_id: "999",
+      kind: ArchiveThread::Kind::Archive,
+      archived_at: Time.utc(2026, 6, 1),
+    )
+    ArchiveMessage.create!(
+      thread: thread,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("第一句")] of StoredSegment),
+      plain_text: "第一句",
+    )
+    ArchiveMessage.create!(
+      thread: thread,
+      position: 1,
+      sender_id: nil,
+      sender_name: "路人甲",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("第二句")] of StoredSegment),
+      plain_text: "第二句",
+    )
+
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    napcat = FakeNapCatClient.new
+    presenter.deliver(thread, "100", napcat)
+
+    napcat.sent_messages.size.should eq(1)
+    sent = napcat.sent_messages.first
+    sent.message_type.should eq(:group_forward)
+
+    nodes = sent.segments.map(&.as(NapCat::Segment::Node))
+    nodes.size.should eq(3)
+    nodes[0].content.first.as(NapCat::Segment::Text).text.should contain("共 2 条消息")
+    nodes[1].user_id.should eq("101")
+    nodes[1].nickname.should eq("Alice")
+    nodes[2].user_id.should eq(Archive::Presenter::FALLBACK_NODE_UIN)
+    nodes[2].nickname.should eq("路人甲")
+  end
+
+  it "renders single messages containing an expanded forward sub-thread as nested forward nodes" do
+    sub = ArchiveThread.create!(
+      group_id: "100",
+      kind: ArchiveThread::Kind::Forwarded,
+      archived_at: Time.utc(2026, 6, 2),
+    )
+    ArchiveMessage.create!(
+      thread: sub,
+      position: 0,
+      sender_id: "300",
+      sender_name: "Charlie",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("转发里的内容")] of StoredSegment),
+      plain_text: "转发里的内容",
+    )
+
+    root = ArchiveThread.create!(
+      group_id: "100",
+      creator_id: "999",
+      kind: ArchiveThread::Kind::Archive,
+      archived_at: Time.utc(2026, 6, 2),
+    )
+    ArchiveMessage.create!(
+      thread: root,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Forward.new("raw-fwd", sub.id!.to_i64)] of StoredSegment),
+    )
+
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    payload = presenter.render(root)
+    payload.should be_a(Archive::Presenter::ForwardPayload)
+    nodes = payload.as(Archive::Presenter::ForwardPayload).nodes
+    nested = nodes[1].content.first.as(NapCat::Segment::Node)
+    nested.nickname.should eq("Charlie")
+    nested.content.first.as(NapCat::Segment::Text).text.should eq("转发里的内容")
+  end
+end

@@ -30,6 +30,7 @@ module NapCat
 
   module Client
     abstract def send_group_msg(group_id : Int64 | String, message : Array(Segment)) : Int64
+    abstract def send_group_forward_msg(group_id : Int64 | String, messages : Array(Segment::Node)) : Int64
     abstract def send_private_msg(user_id : Int64 | String, message : Array(Segment)) : Int64
     abstract def group_info(group_id : Int64 | String) : Group
     abstract def group_list : Array(Group)

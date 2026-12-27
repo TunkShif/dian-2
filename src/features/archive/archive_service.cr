@@ -44,6 +44,26 @@ module Archive
       raise FetchError.new("Failed to fetch message #{raw_message_id}", cause: ex)
     end
 
+    def random_thread(group_id : String, *, sender_id : String? = nil) : ArchiveThread?
+      qs = ArchiveThread.filter(group_id: group_id, kind: ArchiveThread::Kind::Archive)
+
+      if sender_id
+        matching_ids = ArchiveMessage
+          .filter(sender_id: sender_id)
+          .pluck(:thread_id)
+          .compact_map(&.first.as?(Int64 | Int32))
+          .uniq!
+        return nil if matching_ids.empty?
+
+        qs = qs.filter(id__in: matching_ids)
+      end
+
+      total = qs.count
+      return nil if total == 0
+
+      qs.offset(rand(total)).first
+    end
+
     def save_single(
       group_id : String,
       creator_id : String,

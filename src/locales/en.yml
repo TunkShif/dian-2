@@ -188,3 +188,14 @@ en:
       saved:
         one: "✅ Archived %{count} message"
         other: "✅ Archived %{count} messages"
+    thread_random:
+      usage: "/thread:random [@user]"
+      description: "Fetch a random archived thread from this group"
+      details: "Feeling lucky! Picks a random archived thread from this group; optionally @-mention a member to filter by sender."
+      examples: |
+        /thread:random
+        /dian
+        /lucky @user
+      invalid_args: "expected no text arguments and at most one @-mention"
+      empty: "no archived threads in this group yet"
+      empty_for_user: "no archived threads found for that member in this group"

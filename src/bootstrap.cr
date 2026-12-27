@@ -88,6 +88,7 @@ module Dian
       end
 
       archive_service = Archive::Service.new(napcat: napcat)
+      archive_presenter = Archive::Presenter.new
       thread_append = Bot::Commands::ThreadAppend.new(service: archive_service)
       @@thread_append = thread_append
 
@@ -96,6 +97,7 @@ module Dian
         Bot::Commands::Confirm.new,
         Bot::Commands::Cancel.new,
         Bot::Commands::ThreadSave.new(service: archive_service),
+        Bot::Commands::ThreadRandom.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::SteamStatus.new(steam: steam, renderer: renderer, image_fetcher: image_fetcher),
         Bot::Commands::SteamBind.new(steam: steam),
         Bot::Commands::SteamUnbind.new,

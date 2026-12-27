@@ -120,4 +120,61 @@ describe "Archive bot commands" do
       tx.stop
     end
   end
+
+  it "returns a random thread for the current group and supports @user filtering via /dian and /lucky" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    router = Bot::Router.new([Bot::Commands::ThreadRandom.new(service: service, presenter: presenter)] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    # Empty state
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/dian", nil)).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should eq("本群还没有入典记录")
+
+    # Seed one thread in group 100 from user 20, and one in another group 200
+    t100 = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 7, 1))
+    ArchiveMessage.create!(
+      thread: t100,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("本群黑历史")] of StoredSegment),
+      plain_text: "本群黑历史",
+    )
+    t200 = ArchiveThread.create!(group_id: "200", creator_id: "10", archived_at: Time.utc(2026, 7, 1))
+    ArchiveMessage.create!(
+      thread: t200,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("别群黑历史")] of StoredSegment),
+      plain_text: "别群黑历史",
+    )
+
+    # Different user_id (11) to avoid 5s per-user throttle from previous /dian call
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/lucky", nil, group_id: 100_i64, user_id: 11_i64)).should be_true
+    end
+    combined = napcat.sent_messages.last.segments.map(&.as(NapCat::Segment::Text).text).join
+    combined.should contain("本群黑历史")
+    combined.should_not contain("别群黑历史")
+
+    # Filter by @user who has no archived messages
+    mention_event = NapCat::Event::GroupMessage.new(
+      time: Time.utc,
+      self_id: 999999_i64,
+      group_id: 100_i64,
+      user_id: 12_i64,
+      message_id: 2_i64,
+      raw_message: "/dian @99",
+      segments: [NapCat::Segment::Text.new("/dian "), NapCat::Segment::At.new("99")] of NapCat::Segment,
+    )
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(mention_event).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should eq("本群还没有该群友的入典记录")
+  end
 end

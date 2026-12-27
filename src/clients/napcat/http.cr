@@ -45,6 +45,20 @@ module NapCat
       data.message_id
     end
 
+    def send_group_forward_msg(group_id : Int64 | String, messages : Array(Segment::Node)) : Int64
+      data = call(JSON::Any, "send_group_forward_msg", {
+        group_id: group_id,
+        messages: messages,
+      })
+      if id = data.as_i64?
+        id
+      elsif id = data["message_id"]?.try(&.as_i64?)
+        id
+      else
+        0_i64
+      end
+    end
+
     def send_private_msg(user_id : Int64 | String, message : Array(Segment)) : Int64
       data = call(SendMsgData, "send_msg", {
         message_type: "private",
