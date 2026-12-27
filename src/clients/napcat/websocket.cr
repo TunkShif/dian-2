@@ -74,6 +74,23 @@ module NapCat
       end
     end
 
+    # Reference-type wrapper around `Atomic(Int64)` so `connect_and_read` and
+    # `spawn_watchdog` share the same activity timestamp (Crystal's `Atomic` is
+    # a value-type struct and would otherwise be copied on method call).
+    private class ActivityTracker
+      def initialize(@connected_at : Time::Instant = Time.instant)
+        @last_ms = Atomic(Int64).new(0_i64)
+      end
+
+      def touch : Nil
+        @last_ms.set((Time.instant - @connected_at).total_milliseconds.to_i64)
+      end
+
+      def idle_ms : Int64
+        (Time.instant - @connected_at).total_milliseconds.to_i64 - @last_ms.get
+      end
+    end
+
     private def connect_and_read : Time::Span
       headers = HTTP::Headers.new
       headers["Authorization"] = "Bearer #{@token}" unless @token.empty?
@@ -81,25 +98,29 @@ module NapCat
       ws = HTTP::WebSocket.new(URI.parse(@url), headers: headers)
       @ws = ws
       connected_at = Time.instant
-      last_activity_ms = Atomic(Int64).new(0_i64)
+      activity = ActivityTracker.new(connected_at)
       watchdog_done = Channel(Nil).new(1)
 
       Log.info { "napcat ws connected (#{@url})" }
 
       ws.on_message do |raw|
-        last_activity_ms.set((Time.instant - connected_at).total_milliseconds.to_i64)
+        activity.touch
         handle_frame(raw)
       end
 
       ws.on_pong do |_|
-        last_activity_ms.set((Time.instant - connected_at).total_milliseconds.to_i64)
+        activity.touch
+      end
+
+      ws.on_ping do |_|
+        activity.touch
       end
 
       ws.on_close do |code, reason|
         Log.info { "napcat ws closed (code=#{code}, reason=#{reason})" }
       end
 
-      spawn_watchdog(ws, connected_at, last_activity_ms, watchdog_done)
+      spawn_watchdog(ws, activity, watchdog_done)
 
       ws.run
       Time.instant - connected_at
@@ -111,8 +132,7 @@ module NapCat
 
     private def spawn_watchdog(
       ws : HTTP::WebSocket,
-      connected_at : Time::Instant,
-      last_activity_ms : Atomic(Int64),
+      activity : ActivityTracker,
       done : Channel(Nil),
     ) : Nil
       return unless @ping_interval > Time::Span::ZERO && @inactivity_timeout > Time::Span::ZERO
@@ -125,7 +145,7 @@ module NapCat
           when timeout(@ping_interval)
             break if stopped?
 
-            idle_ms = (Time.instant - connected_at).total_milliseconds.to_i64 - last_activity_ms.get
+            idle_ms = activity.idle_ms
             if idle_ms >= @inactivity_timeout.total_milliseconds
               Log.warn { "napcat ws inactive for #{(idle_ms / 1000.0).round(1)}s; closing to reconnect" }
               close_ws(ws)

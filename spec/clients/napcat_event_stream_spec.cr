@@ -17,7 +17,7 @@ describe NapCat::Event do
     msg.segments[0].as(NapCat::Segment::At).qq.should eq("999999")
     msg.segments[1].as(NapCat::Segment::Text).text.should eq(" /steam:status ")
     msg.segments[2].as(NapCat::Segment::At).qq.should eq("67890")
-    msg.segments[3].as(NapCat::Segment::Unknown).type.should eq("face")
+    msg.segments[3].as(NapCat::Segment::Face).type.should eq("face")
   end
 
   it "parses heartbeat meta events" do
@@ -131,6 +131,35 @@ describe NapCat::EventStream do
       first_gap = timestamps[1] - timestamps[0]
       second_gap = timestamps[2] - timestamps[1]
       second_gap.should be > first_gap
+    end
+  end
+
+  it "keeps the connection alive across inactivity_timeout when messages or pongs arrive" do
+    connections = Atomic(Int32).new(0)
+
+    ws_handler = ->(ws : HTTP::WebSocket, _ctx : HTTP::Server::Context) {
+      connections.add(1)
+      5.times do
+        break if ws.closed?
+        ws.send(SpecFixtures.read("napcat/event_meta_heartbeat.json"))
+        sleep 25.milliseconds
+      end
+    }
+
+    TestServer.with_websocket(ws_handler) do |ws_url|
+      stream = NapCat::EventStream.new(
+        ws_url,
+        ping_interval: 25.milliseconds,
+        inactivity_timeout: 60.milliseconds,
+        initial_backoff: 20.milliseconds,
+      ).start
+
+      begin
+        sleep 130.milliseconds
+        connections.get.should eq(1)
+      ensure
+        stream.stop
+      end
     end
   end
 end
