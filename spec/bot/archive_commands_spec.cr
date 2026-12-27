@@ -177,4 +177,52 @@ describe "Archive bot commands" do
     end
     napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should eq("本群还没有该群友的入典记录")
   end
+
+  it "supports /lucky <count> (1..5) as a forward card, validates bounds, and throttles across arg variants" do
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    presenter = Archive::Presenter.new(s3: FakeS3Client.new)
+    router = Bot::Router.new([Bot::Commands::ThreadRandom.new(service: service, presenter: presenter)] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    3.times do |i|
+      t = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 7, 1 + i))
+      ArchiveMessage.create!(
+        thread: t,
+        position: 0,
+        sender_id: "20",
+        sender_name: "Bob",
+        segments: StoredSegmentList.new([StoredSegment::Text.new("黑历史 #{i}")] of StoredSegment),
+        plain_text: "黑历史 #{i}",
+      )
+    end
+
+    # Requesting 3 returns a single forward card containing 1 header + 3 distinct threads
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/lucky 3", nil, group_id: 100_i64, user_id: 30_i64)).should be_true
+    end
+    sent = napcat.sent_messages.last
+    sent.message_type.should eq(:group_forward)
+    nodes = sent.segments.map(&.as(NapCat::Segment::Node))
+    nodes.size.should eq(4)
+    texts = nodes[1..].map { |n| n.content.map(&.as(NapCat::Segment::Text).text).join }
+    texts.uniq.size.should eq(3)
+
+    # Same user alternating args (/lucky 2) within 5s is throttled (no new message sent)
+    prev_count = napcat.sent_messages.size
+    dispatcher.dispatch(reply_cmd("/lucky 2", nil, group_id: 100_i64, user_id: 30_i64)).should be_true
+    napcat.sent_messages.size.should eq(prev_count)
+
+    # Out-of-range count (> 5) replies with usage error
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/lucky 6", nil, group_id: 100_i64, user_id: 31_i64)).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("1~5")
+
+    # Non-numeric count replies with usage error
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/lucky abc", nil, group_id: 100_i64, user_id: 32_i64)).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should contain("1~5")
+  end
 end

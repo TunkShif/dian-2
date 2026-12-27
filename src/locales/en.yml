@@ -189,13 +189,15 @@ en:
         one: "✅ Archived %{count} message"
         other: "✅ Archived %{count} messages"
     thread_random:
-      usage: "/thread:random [@user]"
-      description: "Fetch a random archived thread from this group"
-      details: "Feeling lucky! Picks a random archived thread from this group; optionally @-mention a member to filter by sender."
+      usage: "/thread:random [count] [@user]"
+      description: "Fetch 1–5 random archived threads from this group"
+      details: "Feeling lucky! Picks 1–5 random archived threads from this group (batched into a forward card when >1); optionally @-mention a member to filter by sender."
       examples: |
         /thread:random
         /dian
-        /lucky @user
-      invalid_args: "expected no text arguments and at most one @-mention"
+        /lucky 3
+        /lucky 3 @user
+      invalid_args: "expected at most one count argument and one @-mention"
+      invalid_count: "count must be an integer between 1 and %{max}"
       empty: "no archived threads in this group yet"
       empty_for_user: "no archived threads found for that member in this group"

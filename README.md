@@ -16,7 +16,7 @@ A Crystal + [Marten](https://martenframework.com/) rewrite of `dian-bot-ng` for 
 | `/thread:append` | `/ssj`, `/rrd` | Member | Stage a replied message into a multi-message thread (auto-commits after 5m) |
 | `/thread:done` | `/done` | Member | Commit staged messages as one archived thread |
 | `/thread:cancel` | `/tc` | Member | Discard currently staged messages |
-| `/thread:random [@user]` | `/dian`, `/lucky` | Member | Recall a random archived thread from this group (optionally filtered by sender) |
+| `/thread:random [count] [@user]` | `/dian`, `/lucky` | Member | Recall 1–5 random archived threads from this group (batched as a forward card when >1) |
 | `/steam:status @user` | `/zgsm` | Member | Check a bound member's live Steam status |
 | `/steam:bind [@user] <Steam64>` | — | Member / Admin | Bind your own Steam64 ID (Admins+ may bind others; requires `/confirm`) |
 | `/steam:unbind @user` | — | Admin | Unbind a member's Steam account (requires `/confirm`) |

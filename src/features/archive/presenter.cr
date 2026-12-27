@@ -1,11 +1,12 @@
 module Archive
-  # Renders a persisted `ArchiveThread` into an outbound NapCat payload:
+  # Renders persisted `ArchiveThread` record(s) into outbound NapCat payloads:
   # - Single plain/media message (no expanded forward sub-thread) -> inline mixed segments
-  # - Multi-message thread or any message containing an expanded forward -> native QQ forward card
+  # - Multi-message thread, expanded forward, or multi-thread batch -> native QQ forward card
   class Presenter
-    MAX_RENDER_DEPTH   = 4
-    FALLBACK_NODE_UIN  = "10000"
-    FALLBACK_USER_NAME = "群友"
+    MAX_RENDER_DEPTH        = 4
+    FALLBACK_NODE_UIN       = "10000"
+    FALLBACK_USER_NAME      = "群友"
+    DEFAULT_MAX_IMAGE_BYTES = 10_i64 * 1024 * 1024
 
     struct InlinePayload
       getter segments : Array(NapCat::Segment)
@@ -23,18 +24,51 @@ module Archive
 
     alias Payload = InlinePayload | ForwardPayload
 
-    def initialize(@s3 : S3::Client? = nil)
+    private class ImageBudget
+      def initialize(@remaining : Int64)
+      end
+
+      def consume?(bytes : Int64) : Bool
+        return false if bytes > @remaining
+
+        @remaining -= bytes
+        true
+      end
+    end
+
+    def initialize(
+      @s3 : S3::Client? = nil,
+      @max_image_bytes : Int64 = DEFAULT_MAX_IMAGE_BYTES,
+    )
     end
 
     def render(thread : ArchiveThread) : Payload
+      budget = ImageBudget.new(@max_image_bytes)
       messages = thread.messages.order(:position).to_a
+
       if use_forward_card?(messages)
-        ForwardPayload.new(build_forward_nodes(thread, messages))
+        ForwardPayload.new(build_forward_nodes(thread, messages, budget))
       elsif msg = messages.first?
-        InlinePayload.new(build_inline_segments(thread, msg))
+        InlinePayload.new(build_inline_segments(thread, msg, budget))
       else
         InlinePayload.new([NapCat::Segment::Text.new(header_line(thread, nil))] of NapCat::Segment)
       end
+    end
+
+    def render_batch(threads : Array(ArchiveThread)) : ForwardPayload
+      budget = ImageBudget.new(@max_image_bytes)
+      nodes = [] of NapCat::Segment::Node
+      nodes << NapCat::Segment::Node.new(
+        user_id: FALLBACK_NODE_UIN,
+        nickname: "🎲 随机入典",
+        content: [NapCat::Segment::Text.new("🎲 随机抽取 #{threads.size} 条入典记录")] of NapCat::Segment,
+      )
+
+      threads.each do |thread|
+        nodes << build_batch_thread_node(thread, budget)
+      end
+
+      ForwardPayload.new(nodes)
     end
 
     def deliver(thread : ArchiveThread, group_id : String, napcat : NapCat::Client) : Int64
@@ -48,6 +82,13 @@ module Archive
       end
     end
 
+    def deliver_batch(threads : Array(ArchiveThread), group_id : String, napcat : NapCat::Client) : Int64
+      return deliver(threads.first, group_id, napcat) if threads.size == 1
+
+      payload = render_batch(threads)
+      napcat.send_group_forward_msg(group_id, payload.nodes)
+    end
+
     private def use_forward_card?(messages : Array(ArchiveMessage)) : Bool
       return true if messages.size > 1
       return false if messages.empty?
@@ -57,16 +98,21 @@ module Archive
       end
     end
 
-    private def build_inline_segments(thread : ArchiveThread, msg : ArchiveMessage) : Array(NapCat::Segment)
+    private def build_inline_segments(
+      thread : ArchiveThread,
+      msg : ArchiveMessage,
+      budget : ImageBudget,
+    ) : Array(NapCat::Segment)
       out = [] of NapCat::Segment
       out << NapCat::Segment::Text.new("#{header_line(thread, msg)}\n")
-      out.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: false))
+      out.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: false, budget: budget))
       out
     end
 
     private def build_forward_nodes(
       thread : ArchiveThread,
       messages : Array(ArchiveMessage),
+      budget : ImageBudget,
     ) : Array(NapCat::Segment::Node)
       nodes = [] of NapCat::Segment::Node
       nodes << NapCat::Segment::Node.new(
@@ -76,16 +122,45 @@ module Archive
       )
 
       messages.each do |msg|
-        nodes << build_message_node(msg, depth: 0)
+        nodes << build_message_node(msg, depth: 0, budget: budget)
       end
 
       nodes
     end
 
-    private def build_message_node(msg : ArchiveMessage, depth : Int32) : NapCat::Segment::Node
+    private def build_batch_thread_node(
+      thread : ArchiveThread,
+      budget : ImageBudget,
+    ) : NapCat::Segment::Node
+      messages = thread.messages.order(:position).to_a
+
+      if !use_forward_card?(messages) && (msg = messages.first?)
+        uid = msg.sender_id.try(&.presence) || FALLBACK_NODE_UIN
+        content = [NapCat::Segment::Text.new("📜 ##{thread.id!} · #{format_date(thread.archived_at)}\n")] of NapCat::Segment
+        content.concat(render_message_segments(msg, depth: 0, allow_nested_nodes: true, budget: budget))
+        return NapCat::Segment::Node.new(user_id: uid, nickname: display_sender(msg), content: content)
+      end
+
+      child_nodes = messages.map { |m| build_message_node(m, depth: 1, budget: budget).as(NapCat::Segment) }
+      if child_nodes.empty?
+        child_nodes << NapCat::Segment::Text.new("[空消息]")
+      end
+
+      NapCat::Segment::Node.new(
+        user_id: FALLBACK_NODE_UIN,
+        nickname: "典 ##{thread.id!} (#{format_date(thread.archived_at)})",
+        content: child_nodes,
+      )
+    end
+
+    private def build_message_node(
+      msg : ArchiveMessage,
+      depth : Int32,
+      budget : ImageBudget,
+    ) : NapCat::Segment::Node
       uid = msg.sender_id.try(&.presence) || FALLBACK_NODE_UIN
       nickname = display_sender(msg)
-      content = render_message_segments(msg, depth: depth, allow_nested_nodes: true)
+      content = render_message_segments(msg, depth: depth, allow_nested_nodes: true, budget: budget)
       if content.empty?
         content << NapCat::Segment::Text.new("[空消息]")
       end
@@ -98,6 +173,7 @@ module Archive
       *,
       depth : Int32,
       allow_nested_nodes : Bool,
+      budget : ImageBudget,
     ) : Array(NapCat::Segment)
       out = [] of NapCat::Segment
 
@@ -111,7 +187,7 @@ module Archive
         when StoredSegment::Face
           out << NapCat::Segment::Face.new(seg.id)
         when StoredSegment::Image
-          out << render_image(seg)
+          out << render_image(seg, budget)
         when StoredSegment::Audio
           out << NapCat::Segment::Text.new("[语音]")
         when StoredSegment::Reply
@@ -119,7 +195,7 @@ module Archive
             out << NapCat::Segment::Text.new(quote_text)
           end
         when StoredSegment::Forward
-          out.concat(render_forward(seg, depth: depth, allow_nested_nodes: allow_nested_nodes))
+          out.concat(render_forward(seg, depth: depth, allow_nested_nodes: allow_nested_nodes, budget: budget))
         when StoredSegment::Unsupported
           out << NapCat::Segment::Text.new(seg.summary.try(&.presence) || "[#{seg.raw_type}]")
         end
@@ -128,7 +204,7 @@ module Archive
       out
     end
 
-    private def render_image(seg : StoredSegment::Image) : NapCat::Segment
+    private def render_image(seg : StoredSegment::Image, budget : ImageBudget) : NapCat::Segment
       s3 = resolved_s3_client
       return image_fallback(seg) unless s3
 
@@ -138,8 +214,16 @@ module Archive
       s3_key = asset.s3_key
       return image_fallback(seg) unless s3_key
 
+      if (known_size = asset.byte_size) && !budget.consume?(known_size.to_i64)
+        return image_fallback(seg)
+      end
+
       obj = s3.get_object(s3_key)
       return image_fallback(seg) unless obj
+
+      if asset.byte_size.nil? && !budget.consume?(obj.bytes.size.to_i64)
+        return image_fallback(seg)
+      end
 
       NapCat::Segment::Image.from_base64(obj.bytes)
     rescue ex
@@ -168,6 +252,7 @@ module Archive
       *,
       depth : Int32,
       allow_nested_nodes : Bool,
+      budget : ImageBudget,
     ) : Array(NapCat::Segment)
       thread_id = seg.thread_id
       if !allow_nested_nodes || thread_id.nil? || depth >= MAX_RENDER_DEPTH
@@ -180,7 +265,7 @@ module Archive
       children = sub_thread.messages.order(:position).to_a
       return [NapCat::Segment::Text.new("[聊天记录]")] of NapCat::Segment if children.empty?
 
-      children.map { |child| build_message_node(child, depth: depth + 1).as(NapCat::Segment) }
+      children.map { |child| build_message_node(child, depth: depth + 1, budget: budget).as(NapCat::Segment) }
     end
 
     private def summarize_message(msg : ArchiveMessage) : String

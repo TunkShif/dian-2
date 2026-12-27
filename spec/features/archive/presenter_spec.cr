@@ -154,4 +154,67 @@ describe Archive::Presenter do
     nested.nickname.should eq("Charlie")
     nested.content.first.as(NapCat::Segment::Text).text.should eq("转发里的内容")
   end
+
+  it "batches multiple threads into one forward card and enforces image byte budget" do
+    s3 = FakeS3Client.new
+    sha = Digest::SHA256.hexdigest(PRESENTER_PNG)
+    s3_key = "images/#{sha}.png"
+    s3.put_object(s3_key, PRESENTER_PNG, "image/png")
+
+    MediaAsset.create!(
+      sha256: sha,
+      kind: MediaAsset::Kind::Image,
+      s3_key: s3_key,
+      content_type: "image/png",
+      byte_size: PRESENTER_PNG.size.to_i64,
+      width: 2,
+      height: 2,
+    )
+
+    t1 = ArchiveThread.create!(group_id: "100", creator_id: "999", archived_at: Time.utc(2026, 7, 1))
+    ArchiveMessage.create!(
+      thread: t1,
+      position: 0,
+      sender_id: "101",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Image.new(sha, "[图1]")] of StoredSegment),
+    )
+
+    t2 = ArchiveThread.create!(group_id: "100", creator_id: "999", archived_at: Time.utc(2026, 7, 2))
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 0,
+      sender_id: "102",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("第一句")] of StoredSegment),
+      plain_text: "第一句",
+    )
+    ArchiveMessage.create!(
+      thread: t2,
+      position: 1,
+      sender_id: "102",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Image.new(sha, "[图2]")] of StoredSegment),
+    )
+
+    # Budget allows only 1 image (24 bytes), so the second image degrades to fallback text
+    presenter = Archive::Presenter.new(s3: s3, max_image_bytes: PRESENTER_PNG.size.to_i64)
+    napcat = FakeNapCatClient.new
+    presenter.deliver_batch([t1, t2], "100", napcat)
+
+    napcat.sent_messages.size.should eq(1)
+    sent = napcat.sent_messages.first
+    sent.message_type.should eq(:group_forward)
+
+    nodes = sent.segments.map(&.as(NapCat::Segment::Node))
+    nodes.size.should eq(3)
+    nodes[0].content.first.as(NapCat::Segment::Text).text.should contain("随机抽取 2 条")
+    # Thread 1: single message node with base64 image
+    nodes[1].nickname.should eq("Alice")
+    nodes[1].content[1].as(NapCat::Segment::Image).file.should start_with("base64://")
+    # Thread 2: multi-message nested node where second image exceeded byte budget
+    nested_children = nodes[2].content.map(&.as(NapCat::Segment::Node))
+    nested_children.size.should eq(2)
+    nested_children[1].content.first.as(NapCat::Segment::Text).text.should eq("[图2]")
+  end
 end

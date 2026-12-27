@@ -45,6 +45,17 @@ module Archive
     end
 
     def random_thread(group_id : String, *, sender_id : String? = nil) : ArchiveThread?
+      random_threads(group_id, 1, sender_id: sender_id).first?
+    end
+
+    def random_threads(
+      group_id : String,
+      count : Int32,
+      *,
+      sender_id : String? = nil,
+    ) : Array(ArchiveThread)
+      return [] of ArchiveThread if count <= 0
+
       qs = ArchiveThread.filter(group_id: group_id, kind: ArchiveThread::Kind::Archive)
 
       if sender_id
@@ -53,15 +64,17 @@ module Archive
           .pluck(:thread_id)
           .compact_map(&.first.as?(Int64 | Int32))
           .uniq!
-        return nil if matching_ids.empty?
+        return [] of ArchiveThread if matching_ids.empty?
 
         qs = qs.filter(id__in: matching_ids)
       end
 
-      total = qs.count
-      return nil if total == 0
+      candidate_ids = qs.pluck(:id).compact_map(&.first.as?(Int64 | Int32))
+      return [] of ArchiveThread if candidate_ids.empty?
 
-      qs.offset(rand(total)).first
+      picked_ids = candidate_ids.sample(Math.min(count, candidate_ids.size))
+      by_id = ArchiveThread.filter(id__in: picked_ids).to_a.index_by(&.id!)
+      picked_ids.compact_map { |id| by_id[id]? }
     end
 
     def save_single(

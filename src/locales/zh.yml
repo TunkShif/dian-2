@@ -189,13 +189,15 @@ zh:
         one: "✅ 已入典（共 %{count} 条消息）"
         other: "✅ 已入典（共 %{count} 条消息）"
     thread_random:
-      usage: "/thread:random [@用户]"
-      description: "随机抽取一条本群的入典记录"
-      details: "手气不错！随机从本群历史入典记录中抽取一条发送；附带 @群友 时仅抽取该群友的发言。"
+      usage: "/thread:random [数量] [@用户]"
+      description: "随机抽取 1~5 条本群的入典记录"
+      details: "手气不错！随机从本群历史入典记录中抽取 1~5 条（多条时打包为合并转发卡片）；附带 @群友 时仅抽取该群友的发言。"
       examples: |
         /thread:random
         /dian
-        /lucky @群友
-      invalid_args: "最多只需 @ 一名群友，不需要其他参数"
+        /lucky 3
+        /lucky 3 @群友
+      invalid_args: "最多支持 1 个数量参数和 1 个 @群友"
+      invalid_count: "抽取数量须为 1~%{max} 之间的整数"
       empty: "本群还没有入典记录"
       empty_for_user: "本群还没有该群友的入典记录"
