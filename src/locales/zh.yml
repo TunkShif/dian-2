@@ -301,3 +301,14 @@ zh:
       invalid_difficulty: "难度参数无效，请使用 %{min}~%{max} 的整数，或 easy / normal / hard"
       already_active: "⏳ 本群已有一轮猜谜正在进行中，直接发送选项字母作答即可"
       not_enough_data: "本群可用的入典语录或发言人还不够，暂时无法出题"
+    thread_voice:
+      usage: "/thread:voice [@用户]"
+      description: "随机抽取一条本群的语音入典记录"
+      details: "语音盲盒！随机从包含已转存语音的入典记录中抽取一条并播放（附带 @群友 时仅抽取该群友的语音）。"
+      examples: |
+        /thread:voice
+        /voice
+        /audio @群友
+      invalid_args: "最多仅支持附带 1 个 @群友"
+      empty: "本群还没有语音入典记录"
+      empty_for_user: "本群还没有该群友的语音入典记录"

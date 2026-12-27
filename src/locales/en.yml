@@ -301,3 +301,14 @@ en:
       invalid_difficulty: "invalid difficulty; use an integer from %{min} to %{max}, or easy / normal / hard"
       already_active: "⏳ A quiz round is already active in this group — reply with a choice letter to guess"
       not_enough_data: "not enough archived quotes or speakers in this group to start a quiz"
+    thread_voice:
+      usage: "/thread:voice [@user]"
+      description: "Fetch a random voice archive from this group"
+      details: "Voice gacha! Picks a random archived thread containing a stored voice message and plays it back; optionally @-mention a member to filter by sender."
+      examples: |
+        /thread:voice
+        /voice
+        /audio @user
+      invalid_args: "expected at most one @-mention"
+      empty: "no voice archives found in this group yet"
+      empty_for_user: "no voice archives found for that member in this group"

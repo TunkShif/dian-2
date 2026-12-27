@@ -104,6 +104,7 @@ module Dian
         Bot::Commands::ThreadSave.new(service: archive_service),
         Bot::Commands::ThreadRandom.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::ThreadPic.new(service: archive_service, presenter: archive_presenter),
+        Bot::Commands::ThreadVoice.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::ThreadSearch.new(service: archive_service, presenter: archive_presenter),
         Bot::Commands::ThreadToday.new(service: archive_service, presenter: archive_presenter),
         thread_quiz,

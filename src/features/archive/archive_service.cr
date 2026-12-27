@@ -113,8 +113,15 @@ module Archive
       *,
       sender_id : String? = nil,
       only_with_images : Bool = false,
+      segment_type : String? = nil,
     ) : ArchiveThread?
-      random_threads(group_id, 1, sender_id: sender_id, only_with_images: only_with_images).first?
+      random_threads(
+        group_id,
+        1,
+        sender_id: sender_id,
+        only_with_images: only_with_images,
+        segment_type: segment_type,
+      ).first?
     end
 
     def random_threads(
@@ -123,11 +130,13 @@ module Archive
       *,
       sender_id : String? = nil,
       only_with_images : Bool = false,
+      segment_type : String? = nil,
     ) : Array(ArchiveThread)
       return [] of ArchiveThread if count <= 0
 
-      candidate_ids = if only_with_images
-                        image_thread_ids(group_id, sender_id)
+      target_type = segment_type || (only_with_images ? "image" : nil)
+      candidate_ids = if target_type
+                        segment_type_thread_ids(group_id, sender_id, target_type)
                       else
                         qs = group_archive_queryset(group_id, sender_id)
                         return [] of ArchiveThread unless qs
@@ -320,13 +329,17 @@ module Archive
       ids.compact_map { |id| by_id[id]? }
     end
 
-    private def image_thread_ids(group_id : String, sender_id : String?) : Array(Int64)
+    private def segment_type_thread_ids(
+      group_id : String,
+      sender_id : String?,
+      segment_type : String,
+    ) : Array(Int64)
       clauses = [
         "t.group_id = ?",
         "t.kind = ?",
-        "EXISTS (SELECT 1 FROM json_each(m.segments, '$.items') WHERE json_extract(value, '$.type') = 'image')",
+        "EXISTS (SELECT 1 FROM json_each(m.segments, '$.items') WHERE json_extract(value, '$.type') = ?)",
       ]
-      params = [group_id, "Archive"] of ::DB::Any
+      params = [group_id, "Archive", segment_type] of ::DB::Any
 
       if sender_id
         clauses << "m.sender_id = ?"

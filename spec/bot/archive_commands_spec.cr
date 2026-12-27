@@ -405,4 +405,59 @@ describe "Archive bot commands" do
       quiz.stop
     end
   end
+
+  it "handles /thread:voice (/voice, /audio) for audio-only random playback" do
+    s3 = FakeS3Client.new
+    mp3 = Bytes['I'.ord.to_u8, 'D'.ord.to_u8, '3'.ord.to_u8, 0x04_u8, 0x00_u8, 0x01_u8]
+    sha = Digest::SHA256.hexdigest(mp3)
+    s3.put_object("audio/#{sha}.mp3", mp3, "audio/mpeg")
+    MediaAsset.create!(
+      sha256: sha,
+      kind: MediaAsset::Kind::Audio,
+      s3_key: "audio/#{sha}.mp3",
+      content_type: "audio/mpeg",
+      byte_size: mp3.size.to_i64,
+    )
+
+    napcat = FakeNapCatClient.new
+    service = Archive::Service.new(napcat: napcat)
+    presenter = Archive::Presenter.new(s3: s3)
+    router = Bot::Router.new([Bot::Commands::ThreadVoice.new(service: service, presenter: presenter)] of Bot::Command)
+    dispatcher = Bot::Dispatcher.new(router: router, napcat: napcat)
+
+    # Empty state
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/voice", nil, group_id: 100_i64, user_id: 80_i64)).should be_true
+    end
+    napcat.sent_messages.last.segments.first.as(NapCat::Segment::Text).text.should eq("本群还没有语音入典记录")
+
+    # Seed one text thread and one audio thread
+    t_text = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 1))
+    ArchiveMessage.create!(
+      thread: t_text,
+      position: 0,
+      sender_id: "20",
+      sender_name: "Bob",
+      segments: StoredSegmentList.new([StoredSegment::Text.new("纯文字")] of StoredSegment),
+      plain_text: "纯文字",
+    )
+
+    t_voice = ArchiveThread.create!(group_id: "100", creator_id: "10", archived_at: Time.utc(2026, 8, 2))
+    ArchiveMessage.create!(
+      thread: t_voice,
+      position: 0,
+      sender_id: "21",
+      sender_name: "Alice",
+      segments: StoredSegmentList.new([StoredSegment::Audio.new(sha, nil)] of StoredSegment),
+    )
+
+    prev = napcat.sent_messages.size
+    I18n.with_locale(:zh) do
+      dispatcher.dispatch(reply_cmd("/audio", nil, group_id: 100_i64, user_id: 81_i64)).should be_true
+    end
+    # Delivers header text + standalone voice record bubble
+    (napcat.sent_messages.size - prev).should eq(2)
+    napcat.sent_messages[-2].segments.first.as(NapCat::Segment::Text).text.should contain("Alice")
+    napcat.sent_messages[-1].segments.first.as(NapCat::Segment::Record).file.should start_with("base64://")
+  end
 end
