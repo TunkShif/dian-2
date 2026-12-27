@@ -24,6 +24,10 @@ A Crystal + [Marten](https://martenframework.com/) rewrite of `dian-bot-ng` for 
 | `/notify [target] [on\|off]` | — | Admin | View or toggle per-group notifications (`status`, `achievements`, `daily`, `bot`, `all`) |
 | `/help [page\|cmd\|keyword]` | — | Member | Browse commands, inspect usage details, or view `roles` / `confirm` guides |
 
+- **Roles**: Permissions follow each member's QQ group role (`Member` < `Admin` < `Owner`); `BOT_ADMIN_QQ_IDS` grants `SuperAdmin` across all groups.
+- **Two-step confirmation**: Commands that mutate bindings (`/steam:bind`, `/steam:unbind`) preview the change first—reply `/confirm` (`/y`) to apply or `/cancel` (`/n`) to abort (expires in 2 minutes).
+- **Transactional staging**: `/thread:append` stages multiple replied messages per `(group, user)` until `/thread:done` commits them as one thread (or auto-commits after 5 minutes of inactivity; `/thread:cancel` discards).
+
 ## Requirements
 
 - Crystal `>= 1.22.3` and Rust/Cargo (builds the native `resvg` SVG-to-PNG library)
