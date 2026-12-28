@@ -234,6 +234,7 @@ module Archive
       limit : Int32 = 5,
       now : Time = Time.utc,
       location : Time::Location = ASIA_SHANGHAI,
+      windows : Array(Int32) = ON_THIS_DAY_WINDOWS,
     ) : OnThisDayResult
       local_now = now.in(location)
       target_month = month || local_now.month
@@ -254,7 +255,7 @@ module Archive
       earliest_year = earliest_time.in(location).year
       years = (earliest_year..(current_year - 1)).to_a.reverse!
 
-      ON_THIS_DAY_WINDOWS.each do |window|
+      windows.each do |window|
         by_year = collect_on_this_day_by_year(base_qs, years, target_month, target_day, window, location)
         next if by_year.empty?
 

@@ -10,6 +10,7 @@ module Dian
     @@dispatcher : Bot::Dispatcher? = nil
     @@thread_append : Bot::Commands::ThreadAppend? = nil
     @@thread_quiz : Bot::Commands::ThreadQuiz? = nil
+    @@on_this_day_scheduler : Archive::OnThisDayScheduler? = nil
 
     def self.start(
       steam : Steam::Client = Dian.steam_client,
@@ -66,6 +67,7 @@ module Dian
       @@dispatcher.try(&.stop)
       @@thread_append.try(&.stop)
       @@thread_quiz.try(&.stop)
+      @@on_this_day_scheduler.try(&.stop)
       @@status_poller.try(&.stop)
       @@achievement_poller.try(&.stop)
       @@status_channel.close
@@ -74,6 +76,7 @@ module Dian
       @@dispatcher = nil
       @@thread_append = nil
       @@thread_quiz = nil
+      @@on_this_day_scheduler = nil
       @@status_poller = nil
       @@achievement_poller = nil
     end
@@ -135,6 +138,15 @@ module Dian
       spawn(name: "bot-event-consumer") do
         dispatcher.run(stream.events)
       end
+
+      settings = Marten.settings.dian
+      @@on_this_day_scheduler = Archive::OnThisDayScheduler.new(
+        service: archive_service,
+        presenter: archive_presenter,
+        napcat: napcat,
+        hour: settings.on_this_day_hour,
+        minute: settings.on_this_day_minute,
+      ).start
 
       Log.info do
         "bot command dispatcher started (commands=#{router.commands.map(&.name).join(",")})"

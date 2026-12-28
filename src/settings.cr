@@ -24,5 +24,9 @@ module Dian
     property s3_access_key_id = ""
     property s3_secret_access_key = ""
     property? s3_path_style = true
+
+    # Daily On-This-Day digest schedule (UTC+8)
+    property on_this_day_hour : Int32 = 10
+    property on_this_day_minute : Int32 = 0
   end
 end

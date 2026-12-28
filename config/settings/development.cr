@@ -20,4 +20,7 @@ Marten.configure :development do |config|
   config.dian.s3_access_key_id = ENV.fetch("S3_ACCESS_KEY_ID", "")
   config.dian.s3_secret_access_key = ENV.fetch("S3_SECRET_ACCESS_KEY", "")
   config.dian.s3_path_style = ENV.fetch("S3_PATH_STYLE", "true") != "false"
+
+  config.dian.on_this_day_hour = ENV.fetch("ON_THIS_DAY_HOUR", "10").to_i? || 10
+  config.dian.on_this_day_minute = ENV.fetch("ON_THIS_DAY_MINUTE", "0").to_i? || 0
 end

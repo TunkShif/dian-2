@@ -197,16 +197,17 @@ zh:
       description: "查看本群已绑定的 Steam 玩家列表"
       empty: "本群还没有已绑定的 Steam 玩家"
     notify:
-      usage: "/notify [status|achievements|daily|bot|all] [on|off]"
+      usage: "/notify [status|achievements|daily|today|bot|all] [on|off]"
       description: "查看或开关本群的通知推送"
       details: "不带参数或仅传 status 可查看当前群的通知状态；开启任一通知项时会自动启用本群机器人总开关。"
       examples: |
         /notify
         /notify status on
+        /notify today on
         /notify achievements off
         /notify all on
       invalid_args: "请使用 /notify 查看状态，或 /notify <目标> <on|off>"
-      invalid_target: "未知通知项，可选：status / achievements / daily / bot / all"
+      invalid_target: "未知通知项，可选：status / achievements / daily / today / bot / all"
       invalid_state: "开关参数仅支持 on / off"
       updated: "✅ 本群通知设置已更新"
       status_header: "⚙️ 本群通知设置"
@@ -217,6 +218,7 @@ zh:
         status: "游戏状态提醒 (status)"
         achievements: "成就解锁提醒 (achievements)"
         daily: "每日总结 (daily)"
+        today: "历史上的今天 (today)"
     thread_save:
       usage: "/thread:save"
       description: "回复一条消息并将其保存入典"

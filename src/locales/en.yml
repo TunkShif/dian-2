@@ -197,16 +197,17 @@ en:
       description: "List bound Steam players in this group"
       empty: "no Steam players are bound in this group yet"
     notify:
-      usage: "/notify [status|achievements|daily|bot|all] [on|off]"
+      usage: "/notify [status|achievements|daily|today|bot|all] [on|off]"
       description: "View or toggle notifications for this group"
       details: "Run without arguments (or with status) to inspect current toggles. Enabling any feed also turns on the group's master switch."
       examples: |
         /notify
         /notify status on
+        /notify today on
         /notify achievements off
         /notify all on
       invalid_args: "use /notify to view status, or /notify <target> <on|off>"
-      invalid_target: "unknown target; choose from: status, achievements, daily, bot, all"
+      invalid_target: "unknown target; choose from: status, achievements, daily, today, bot, all"
       invalid_state: "state must be on or off"
       updated: "✅ Group notification settings updated"
       status_header: "⚙️ Group notification settings"
@@ -217,6 +218,7 @@ en:
         status: "Game status alerts (status)"
         achievements: "Achievement alerts (achievements)"
         daily: "Daily summary (daily)"
+        today: "On This Day digest (today)"
     thread_save:
       usage: "/thread:save"
       description: "Reply to a message to archive it as a thread"
