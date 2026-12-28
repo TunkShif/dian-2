@@ -312,3 +312,39 @@ en:
       invalid_args: "expected at most one @-mention"
       empty: "no voice archives found in this group yet"
       empty_for_user: "no voice archives found for that member in this group"
+    group_cluster:
+      link_usage: "/group:link <cluster> [group_id1 group_id2 ...]"
+      link_description: "Link one or more group IDs (including dead historical groups) into a shared archive cluster"
+      link_details: "Super-admin only. Groups in the same cluster share the archive pool across /dian, /pic, /voice, /today, /s, and /quiz while keeping writes and notification toggles per-group. Omit group IDs to link the current group."
+      link_examples: |
+        /group:link huaishouyi
+        /group:link huaishouyi 123456789 987654321
+        /glink huaishouyi 111222333
+      unlink_usage: "/group:unlink [group_id1 group_id2 ...]"
+      unlink_description: "Remove group IDs (default: current group) from their archive cluster"
+      unlink_details: "Super-admin only. Unlinked groups immediately revert to reading only their own archives without deleting any data."
+      unlink_examples: |
+        /group:unlink
+        /group:unlink 123456789
+      cluster_usage: "/group:cluster [cluster]"
+      cluster_description: "Inspect the current group's cluster or list all configured archive clusters"
+      cluster_details: "Super-admin only. Shows member groups with archive counts and date ranges."
+      cluster_examples: |
+        /group:cluster
+        /group:cluster huaishouyi
+        /glist
+      cluster_required: "please provide a cluster name"
+      invalid_cluster: "cluster name must be 1–%{max} characters"
+      invalid_cluster_args: "expected at most one cluster name"
+      invalid_group_id: "invalid group ID: %{value} (must be numeric)"
+      linked: "✅ Updated cluster \"%{cluster}\" (added %{linked}, moved %{moved}, total %{total}): %{groups}"
+      unlinked: "✅ Unlinked %{count} group(s): %{groups}"
+      not_linked: "none of the specified groups belong to a cluster"
+      cluster_not_found: "cluster \"%{cluster}\" not found"
+      empty: "no group clusters configured yet"
+      detail_header: "🔗 Cluster \"%{cluster}\" (%{groups} groups, %{total} archives total)"
+      list_header: "🔗 Configured clusters (%{count})"
+      current_badge: " [current]"
+      thread_count:
+        one: "%{count} archive"
+        other: "%{count} archives"

@@ -81,6 +81,16 @@ module Archive
     end
   end
 
+  struct GroupStats
+    getter group_id : String
+    getter thread_count : Int64
+    getter earliest_at : String?
+    getter latest_at : String?
+
+    def initialize(@group_id : String, @thread_count : Int64, @earliest_at : String?, @latest_at : String?)
+    end
+  end
+
   # Persists and queries QQ messages in `threads` / `messages` / `media_assets`.
   class Service
     # QQ NT privacy-masked placeholder UINs observed in cross-group forwards.
@@ -308,8 +318,45 @@ module Archive
       thread || raise Error.new("Archive transaction did not create thread")
     end
 
+    def self.group_stats(group_ids : Array(String)) : Hash(String, GroupStats)
+      result = {} of String => GroupStats
+      return result if group_ids.empty?
+
+      placeholders = Array.new(group_ids.size, "?").join(", ")
+      params = [] of ::DB::Any
+      group_ids.each { |gid| params << gid }
+      params << "Archive"
+
+      sql = "SELECT group_id, COUNT(*), MIN(archived_at), MAX(archived_at) " \
+            "FROM threads WHERE group_id IN (#{placeholders}) AND kind = ? GROUP BY group_id"
+
+      Marten::DB::Connection.default.open do |db|
+        db.query_each(sql, args: params) do |rs|
+          gid = rs.read(String)
+          cnt = rs.read(Int64)
+          earliest = rs.read(String?)
+          latest = rs.read(String?)
+          result[gid] = GroupStats.new(gid, cnt, earliest.try(&.[0, 10]?), latest.try(&.[0, 10]?))
+        end
+      end
+
+      result
+    end
+
+    private def scope_group_ids(group_id : String) : Array(String)
+      GroupClusterMember.scope_group_ids(group_id)
+    end
+
+    private def group_in_clause(group_id : String) : Tuple(String, Array(::DB::Any))
+      ids = scope_group_ids(group_id)
+      placeholders = Array.new(ids.size, "?").join(", ")
+      params = [] of ::DB::Any
+      ids.each { |gid| params << gid }
+      {"t.group_id IN (#{placeholders})", params}
+    end
+
     private def group_archive_queryset(group_id : String, sender_id : String?)
-      qs = ArchiveThread.filter(group_id: group_id, kind: ArchiveThread::Kind::Archive)
+      qs = ArchiveThread.filter(group_id__in: scope_group_ids(group_id), kind: ArchiveThread::Kind::Archive)
       return qs unless sender_id
 
       matching_ids = ArchiveMessage
@@ -334,12 +381,14 @@ module Archive
       sender_id : String?,
       segment_type : String,
     ) : Array(Int64)
+      group_clause, params = group_in_clause(group_id)
       clauses = [
-        "t.group_id = ?",
+        group_clause,
         "t.kind = ?",
         "EXISTS (SELECT 1 FROM json_each(m.segments, '$.items') WHERE json_extract(value, '$.type') = ?)",
       ]
-      params = [group_id, "Archive", segment_type] of ::DB::Any
+      params << "Archive"
+      params << segment_type
 
       if sender_id
         clauses << "m.sender_id = ?"
@@ -361,8 +410,9 @@ module Archive
       terms : Array(String),
       sender_id : String?,
     ) : Tuple(String, Array(::DB::Any))
-      clauses = ["t.group_id = ?", "t.kind = ?"]
-      params = [group_id, "Archive"] of ::DB::Any
+      group_clause, params = group_in_clause(group_id)
+      clauses = [group_clause, "t.kind = ?"]
+      params << "Archive"
 
       if sender_id
         clauses << "m.sender_id = ?"
@@ -391,11 +441,13 @@ module Archive
     end
 
     private def group_speakers(group_id : String) : Array(QuizChoice)
+      group_clause, params = group_in_clause(group_id)
+      params << "Archive"
       sql = <<-SQL
         SELECT m.sender_id, m.sender_name
         FROM messages m
         INNER JOIN threads t ON t.id = m.thread_id
-        WHERE t.group_id = ?
+        WHERE #{group_clause}
           AND t.kind = ?
           AND m.sender_id IS NOT NULL
           AND m.sender_id != ''
@@ -408,7 +460,7 @@ module Archive
       speakers = [] of QuizChoice
 
       Marten::DB::Connection.default.open do |db|
-        db.query_each(sql, group_id, "Archive") do |rs|
+        db.query_each(sql, args: params) do |rs|
           sid = rs.read(String)
           sname = rs.read(String)
           next if seen.includes?(sid)
@@ -426,11 +478,15 @@ module Archive
       min_length : Int32,
       max_length : Int32,
     ) : Array(Tuple(Int64, String, String, String))
+      group_clause, params = group_in_clause(group_id)
+      params << "Archive"
+      params << min_length
+      params << max_length
       sql = <<-SQL
         SELECT t.id, m.sender_id, m.sender_name, m.plain_text
         FROM threads t
         INNER JOIN messages m ON m.thread_id = t.id
-        WHERE t.group_id = ?
+        WHERE #{group_clause}
           AND t.kind = ?
           AND m.position = 0
           AND m.sender_id IS NOT NULL
@@ -446,7 +502,7 @@ module Archive
 
       rows = [] of Tuple(Int64, String, String, String)
       Marten::DB::Connection.default.open do |db|
-        db.query_each(sql, group_id, "Archive", min_length, max_length) do |rs|
+        db.query_each(sql, args: params) do |rs|
           tid = rs.read(Int64)
           sid = rs.read(String)
           sname = rs.read(String)

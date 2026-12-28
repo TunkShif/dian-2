@@ -115,6 +115,9 @@ module Dian
         Bot::Commands::SteamUnbind.new,
         Bot::Commands::SteamList.new,
         Bot::Commands::Notify.new,
+        Bot::Commands::GroupLink.new,
+        Bot::Commands::GroupUnlink.new,
+        Bot::Commands::GroupCluster.new,
       ] of Bot::Command
       commands.concat(thread_append.commands)
 

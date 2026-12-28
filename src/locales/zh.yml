@@ -312,3 +312,39 @@ zh:
       invalid_args: "最多仅支持附带 1 个 @群友"
       empty: "本群还没有语音入典记录"
       empty_for_user: "本群还没有该群友的语音入典记录"
+    group_cluster:
+      link_usage: "/group:link <小团体名> [群号1 群号2 ...]"
+      link_description: "将一个或多个群号（含已炸历史群）绑定到同一小团体以共享入典库"
+      link_details: "仅超管可用。同一小团体下的群共享 /dian、/pic、/voice、/today、/s、/quiz 的入典池；不传群号时默认绑定当前群。写入与通知开关仍按单群独立。"
+      link_examples: |
+        /group:link huaishouyi
+        /group:link huaishouyi 123456789 987654321
+        /glink huaishouyi 111222333
+      unlink_usage: "/group:unlink [群号1 群号2 ...]"
+      unlink_description: "将指定群号（默认当前群）移出所属小团体"
+      unlink_details: "仅超管可用。移出后该群恢复只读写本群自己的入典库，不删除任何历史数据。"
+      unlink_examples: |
+        /group:unlink
+        /group:unlink 123456789
+      cluster_usage: "/group:cluster [小团体名]"
+      cluster_description: "查看当前群所属小团体或列出全部小团体的成员群与入典统计"
+      cluster_details: "仅超管可用。不带参数时若当前群属于某个小团体则展示其详情，否则列出全部小团体。"
+      cluster_examples: |
+        /group:cluster
+        /group:cluster huaishouyi
+        /glist
+      cluster_required: "请提供小团体名称"
+      invalid_cluster: "小团体名称长度须为 1~%{max} 个字符"
+      invalid_cluster_args: "最多只支持传入 1 个小团体名称"
+      invalid_group_id: "群号格式无效：%{value}（须为纯数字）"
+      linked: "✅ 已更新小团体「%{cluster}」（新增 %{linked} 个，迁移 %{moved} 个，共 %{total} 个群）：%{groups}"
+      unlinked: "✅ 已将 %{count} 个群移出小团体：%{groups}"
+      not_linked: "指定的群当前不属于任何小团体"
+      cluster_not_found: "未找到名为「%{cluster}」的小团体"
+      empty: "当前还没有配置任何小团体群组"
+      detail_header: "🔗 小团体「%{cluster}」（共 %{groups} 个群，合计 %{total} 条入典）"
+      list_header: "🔗 已配置的小团体（共 %{count} 个）"
+      current_badge: " [当前群]"
+      thread_count:
+        one: "%{count} 条"
+        other: "%{count} 条"
